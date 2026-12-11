@@ -5,9 +5,17 @@ from .db import DEFAULT_DB, connect
 
 # One colour per label, used in every view and in the legend.
 COLORS = {
-    "Region": "#B197FC", "City": "#D0BFFF", "Pharmacy": "#63E6BE", "Employee": "#74C0FC",
-    "Role": "#CED4DA", "Shift": "#FFD43B", "Day": "#E9ECEF", "Absence": "#FFA94D",
-    "Strike": "#FF8787", "Rule": "#E599F7", "Issue": "#FA5252", "PlanVersion": "#ADB5BD",
+    "Region": "#0F766E", "City": "#0D9488", "Pharmacy": "#10B981", "Employee": "#2563EB",
+    "Role": "#6366F1", "Absence": "#0EA5E9", "Strike": "#DB2777", "Shift": "#F59E0B",
+    "Day": "#CA8A04", "PlanVersion": "#64748B", "Issue": "#EF4444", "Rule": "#A855F7",
+}
+ICONS = {
+    "Region": "🗺️", "City": "🏙️", "Pharmacy": "💊", "Employee": "👤", "Role": "🎓", "Absence": "🌴",
+    "Strike": "✊", "Shift": "🕒", "Day": "📅", "PlanVersion": "🗂️", "Issue": "⚠️", "Rule": "📜",
+}
+DOMAINS = {
+    "Chain": ["Region", "City", "Pharmacy"], "People": ["Employee", "Role", "Absence", "Strike"],
+    "Calendar": ["Shift", "Day"], "Plan & rules": ["PlanVersion", "Issue", "Rule"],
 }
 SIZES = {"Region": 46, "City": 40, "Pharmacy": 36, "Rule": 34, "Issue": 34, "Strike": 32,
          "Employee": 28, "Role": 30, "Shift": 26, "Day": 22, "Absence": 26, "PlanVersion": 28}

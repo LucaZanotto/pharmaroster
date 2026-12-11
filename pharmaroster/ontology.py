@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from .db import DEFAULT_DB, connect, rows
-from .graphview import COLORS
+from .graphview import COLORS, DOMAINS, ICONS
 
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -36,7 +36,7 @@ def _caption(label: str, p: dict) -> str:
     if label in ("Employee", "City", "Region", "Role"):
         return p.get("name", "")
     if label == "Shift":
-        return f"{p.get('date', '')[5:]} {p.get('slot', '')}"
+        return f"{str(p.get('id', ''))[:6]} · {p.get('date', '')[5:]} {p.get('slot', '')}"
     if label == "Day":
         return p.get("date", "")
     if label == "Absence":
@@ -44,7 +44,8 @@ def _caption(label: str, p: dict) -> str:
     if label == "Rule":
         return p.get("code", "")
     if label == "Issue":
-        return p.get("rule", "")
+        msg = str(p.get("msg", "") or p.get("rule", ""))
+        return msg if len(msg) <= 34 else msg[:33].rstrip() + "…"
     return str(p.get("id") or p.get("name") or label)
 
 
@@ -76,7 +77,9 @@ def export(plan: str | None, db=DEFAULT_DB) -> dict:
         k = (label_of[r["s"]], r["type"], label_of[r["t"]])
         edges[k] = edges.get(k, 0) + 1
     schema = {
-        "types": [{"label": k, "count": v, "color": COLORS.get(k, "#ced4da"), "desc": DESCRIPTIONS.get(k, "")}
+        "types": [{"label": k, "count": v, "color": COLORS.get(k, "#64748B"), "icon": ICONS.get(k, "•"),
+                   "desc": DESCRIPTIONS.get(k, ""),
+                   "domain": next((d for d, ls in DOMAINS.items() if k in ls), "Other")}
                   for k, v in sorted(counts.items())],
         "edges": [{"from": a, "type": t, "to": b, "count": n} for (a, t, b), n in sorted(edges.items())],
     }
@@ -99,263 +102,340 @@ def render(plan: str | None, focus: str | None = None, height: int = 680, db=DEF
             .replace("__HEIGHT__", str(height)))
 
 
+
+
 TEMPLATE = r"""<!doctype html>
 <html><head><meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   * {box-sizing: border-box;}
-  body {margin:0; font-family: "Source Sans Pro", system-ui, sans-serif; color:#1f2933;}
-  #wrap {display:flex; height:__HEIGHT__px; border:1px solid #e3e8ec; border-radius:10px; overflow:hidden;}
-  #netwrap {flex: 1 1 auto; position:relative; background:#fbfcfc;}
-  #net {position:absolute; inset:0;}
-  #side {width: 300px; border-left:1px solid #e3e8ec; padding:14px 16px; overflow:auto; background:#fff;}
-  #bar {position:absolute; top:10px; left:10px; z-index:5; display:flex; gap:6px; flex-wrap:wrap;}
-  #bar button {border:1px solid #cfd8dc; background:#fff; border-radius:8px; padding:5px 10px; font-size:13px; cursor:pointer;}
-  #bar button:hover {border-color:#0b7a75; color:#0b7a75;}
-  #crumb {position:absolute; bottom:10px; left:12px; font-size:12px; color:#6b7785; z-index:5;}
-  h3 {margin:.1rem 0 .3rem; font-size:18px;}
-  .muted {color:#6b7785; font-size:13px;}
-  .chip {display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; margin-right:4px;}
-  table {border-collapse:collapse; width:100%; font-size:13px; margin-top:6px;}
-  td {border-top:1px solid #f0f2f4; padding:4px 4px; vertical-align:top; word-break:break-word;}
-  td.k {color:#6b7785; width:38%;}
-  .list {max-height:330px; overflow:auto; margin-top:6px; border:1px solid #eef1f3; border-radius:8px;}
-  .item {padding:5px 8px; font-size:13px; cursor:pointer; border-bottom:1px solid #f3f5f6;}
-  .item:hover {background:#eefaf8;}
-  input {width:100%; padding:6px 8px; border:1px solid #cfd8dc; border-radius:8px; font-size:13px; margin-top:8px;}
-  .btn {display:inline-block; margin:8px 6px 0 0; padding:5px 10px; border-radius:8px; border:1px solid #0b7a75; color:#0b7a75;
-        background:#fff; cursor:pointer; font-size:13px;}
-  .btn.primary {background:#0b7a75; color:#fff;}
-  .rel {margin-top:10px; font-size:13px;}
-  .rel b {font-size:12px; letter-spacing:.03em; color:#5c3d99;}
-  .link {color:#0b7a75; cursor:pointer; text-decoration:underline;}
-  pre {white-space:pre-wrap; font-size:11px; background:#f6f8f9; padding:6px; border-radius:6px;}
+  html, body {margin:0; height:100%; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; color:#0f172a;}
+  #wrap {position:relative; height:__HEIGHT__px; border-radius:18px; overflow:hidden; border:1px solid #e2e8f0;
+         background-color:#f8fafc; background-image: radial-gradient(#e2e8f0 1px, transparent 1px); background-size: 22px 22px;}
+  #net {position:absolute; top:0; left:0; bottom:0; right:0; transition: right .25s ease;}
+  #wrap.open #net {right: 344px;}
+  #top {position:absolute; top:14px; left:16px; right:16px; display:flex; justify-content:space-between; align-items:flex-start;
+        pointer-events:none; z-index:6;}
+  #wrap.open #top {right: 360px;}
+  #crumbs, .tools {pointer-events:auto; display:flex; gap:4px; align-items:center; background:rgba(255,255,255,.92);
+        border:1px solid #e2e8f0; border-radius:12px; padding:5px; box-shadow:0 2px 8px rgba(15,23,42,.06); backdrop-filter: blur(6px);}
+  .crumb {border:0; background:transparent; font:600 13px Inter, system-ui, sans-serif; color:#475569; padding:6px 10px;
+          border-radius:8px; cursor:pointer; white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis;}
+  .crumb:hover {background:#f1f5f9; color:#0f172a;}
+  .crumb.cur {color:#0f172a; background:#f1f5f9; cursor:default;}
+  .sep {color:#cbd5e1; font-size:13px;}
+  .tools button {border:0; background:transparent; width:32px; height:30px; border-radius:8px; cursor:pointer; font:600 16px Inter, sans-serif; color:#475569;}
+  .tools button:hover {background:#f1f5f9; color:#0f172a;}
+  #hint {position:absolute; left:16px; bottom:14px; z-index:5; display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+         font-size:12.5px; color:#475569; pointer-events:none;}
+  #wrap.open #hint {right: 360px;}
+  .pill {background:rgba(255,255,255,.92); border:1px solid #e2e8f0; border-radius:999px; padding:5px 11px; display:inline-flex; gap:7px; align-items:center;}
+  .dot {width:10px; height:10px; border-radius:50%; display:inline-block;}
+  #side {position:absolute; top:12px; right:12px; bottom:12px; width:324px; background:#fff; border:1px solid #e2e8f0; border-radius:16px;
+         box-shadow:0 10px 30px rgba(15,23,42,.10); transform: translateX(390px); transition: transform .25s ease; z-index:7;
+         display:flex; flex-direction:column; overflow:hidden;}
+  #wrap.open #side {transform:none;}
+  #sideHead {padding:16px 18px 12px; border-bottom:1px solid #f1f5f9; position:relative;}
+  #sideBody {padding:12px 18px 18px; overflow:auto; flex:1;}
+  #close {position:absolute; top:12px; right:12px; border:0; background:#f1f5f9; width:28px; height:28px; border-radius:8px; cursor:pointer; font-size:16px; color:#475569;}
+  .kicker {display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:3px 9px; border-radius:999px;}
+  h3 {margin:8px 0 4px; font-size:19px; line-height:1.25; padding-right:28px;}
+  .muted {color:#64748b; font-size:13px; line-height:1.5; margin:4px 0;}
+  .sec {margin:16px 0 6px; font-size:11.5px; font-weight:700; letter-spacing:.07em; color:#94a3b8; text-transform:uppercase;}
+  .tags {display:flex; flex-wrap:wrap; gap:5px;}
+  .tag {font-size:12px; background:#f1f5f9; color:#334155; padding:3px 8px; border-radius:6px; font-family: ui-monospace, Menlo, monospace;}
+  table {border-collapse:collapse; width:100%; font-size:13px;}
+  td {border-top:1px solid #f1f5f9; padding:6px 4px; vertical-align:top; word-break:break-word;}
+  td.k {color:#64748b; width:40%;}
+  .relrow {display:flex; align-items:center; gap:6px; font-size:13px; padding:6px 8px; border-radius:8px; cursor:pointer;}
+  .relrow:hover {background:#f8fafc;}
+  .reltype {font:600 11.5px ui-monospace, Menlo, monospace; color:#475569; background:#f1f5f9; padding:2px 6px; border-radius:5px;}
+  input {width:100%; padding:9px 11px; border:1px solid #e2e8f0; border-radius:10px; font:14px Inter, system-ui, sans-serif; outline:none;}
+  input:focus {border-color:#0d9488; box-shadow:0 0 0 3px rgba(13,148,136,.15);}
+  .list {margin-top:8px;}
+  .item {display:flex; gap:8px; align-items:center; padding:7px 8px; font-size:13.5px; cursor:pointer; border-radius:8px;}
+  .item:hover {background:#f0fdfa;}
+  .item .sub {margin-left:auto; color:#94a3b8; font-size:12px;}
+  .link {color:#0f766e; cursor:pointer; font-weight:500;}
+  .link:hover {text-decoration:underline;}
+  pre {white-space:pre-wrap; font-size:11.5px; background:#f8fafc; border:1px solid #f1f5f9; padding:8px; border-radius:8px; margin:0;}
+  .btn {display:inline-block; margin-top:14px; padding:8px 12px; border-radius:10px; border:1px solid #0f766e; color:#0f766e; background:#fff;
+        cursor:pointer; font:600 13px Inter, system-ui, sans-serif;}
+  .btn:hover {background:#f0fdfa;}
 </style></head>
 <body>
 <div id="wrap">
-  <div id="netwrap"><div id="net"></div><div id="bar">
-     <button id="reset">Back to the schema</button>
-     <button id="collapse">Hide all instances</button>
-     <button id="fit">Fit to screen</button>
-  </div><div id="crumb"></div></div>
-  <div id="side"></div>
+  <div id="net"></div>
+  <div id="top"><div id="crumbs"></div>
+    <div class="tools"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button>
+      <button id="fit" title="Fit to screen">⤢</button></div></div>
+  <div id="hint"></div>
+  <aside id="side"><div id="sideHead"></div><button id="close" title="Close">×</button><div id="sideBody"></div></aside>
 </div>
 <script>__VIS__</script>
 <script>
-const D = __DATA__;
-const FOCUS = __FOCUS__;
-const byId = {}; D.nodes.forEach(n => byId[n.id] = n);
-const byLabel = {}; D.nodes.forEach(n => (byLabel[n.label] = byLabel[n.label] || []).push(n));
-const color = {}; D.schema.types.forEach(t => color[t.label] = t.color);
-const desc = {}; D.schema.types.forEach(t => desc[t.label] = t.desc);
-const adj = {}; D.rels.forEach((r, i) => { (adj[r.s] = adj[r.s] || []).push(i); (adj[r.t] = adj[r.t] || []).push(i); });
-const MAX_INSTANCES = 30, GROUP_OVER = 6;
+const D = __DATA__, FOCUS = __FOCUS__;
+const T = {}; D.schema.types.forEach(t => T[t.label] = t);
+const byId = {}, byLabel = {};
+D.nodes.forEach(n => { byId[n.id] = n; (byLabel[n.label] = byLabel[n.label] || []).push(n); });
+Object.values(byLabel).forEach(l => l.sort((a, b) => String(a.caption).localeCompare(String(b.caption))));
+const adj = {};
+D.rels.forEach((r, i) => { (adj[r.s] = adj[r.s] || []).push(i); if (r.t !== r.s) (adj[r.t] = adj[r.t] || []).push(i); });
+const FONT = 'Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
+const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = n => Number(n).toLocaleString('en-US');
+const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16), m = c => Math.round(255 - (255 - c) * a);
+  return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };   // solid colour, mixed with white
+const wrap = document.getElementById('wrap'), sideHead = document.getElementById('sideHead'), sideBody = document.getElementById('sideBody');
 
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function fitText(ctx, s, x, y, max) { s = String(s); if (ctx.measureText(s).width <= max) { ctx.fillText(s, x, y); return; }
+  while (s.length > 1 && ctx.measureText(s + '…').width > max) s = s.slice(0, -1); ctx.fillText(s + '…', x, y); }
+// A white card with a coloured accent, an icon and two lines of text, drawn on the canvas.
+function card(o) {
+  return ({ctx, x, y, state}) => {
+    const w = o.w || 240, h = o.h || 76;
+    return {nodeDimensions: {width: w, height: h}, drawNode() {
+      ctx.save(); const L = x - w / 2, Tp = y - h / 2, on = state.hover || state.selected;
+      ctx.shadowColor = 'rgba(15,23,42,.13)'; ctx.shadowBlur = on ? 26 : 14; ctx.shadowOffsetY = on ? 6 : 3;
+      rr(ctx, L, Tp, w, h, 16); ctx.fillStyle = '#fff'; ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.lineWidth = state.selected ? 3 : (on ? 2.2 : 1.2); ctx.strokeStyle = on ? o.color : '#e2e8f0'; ctx.stroke();
+      ctx.save(); rr(ctx, L, Tp, w, h, 16); ctx.clip(); ctx.fillStyle = o.color; ctx.fillRect(L, Tp, 7, h); ctx.restore();
+      const r = Math.min(24, h / 2 - 10), cx = L + 22 + r;
+      ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.fillStyle = tint(o.color, .15); ctx.fill();
+      ctx.font = `${Math.round(r * 0.95)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+      ctx.fillText(o.icon, cx, y + 1);
+      const tx = cx + r + 14, max = L + w - 16 - tx; ctx.textAlign = 'left';
+      ctx.fillStyle = '#0f172a'; ctx.font = `700 ${o.big ? 26 : 22}px ${FONT}`; fitText(ctx, o.title, tx, o.sub ? y - (o.big ? 13 : 12) : y, max);
+      if (o.sub) { ctx.font = `500 ${o.big ? 19 : 16}px ${FONT}`; ctx.fillStyle = o.subColor || '#64748b'; fitText(ctx, o.sub, tx, y + (o.big ? 17 : 15), max); }
+      ctx.restore(); }};
+  };
+}
 const nodes = new vis.DataSet(), edges = new vis.DataSet();
 const net = new vis.Network(document.getElementById('net'), {nodes, edges}, {
-  physics: false,
-  interaction: {hover: true, tooltipDelay: 150},
-  edges: {arrows: {to: {enabled: true, scaleFactor: .5}}, font: {size: 11, color: '#5c6b77', strokeWidth: 3},
-          color: {color: '#b8c4cc', highlight: '#0b7a75'}, smooth: {type: 'continuous'}},
+  physics: false, autoResize: true,
+  layout: {improvedLayout: false},
+  interaction: {hover: true, tooltipDelay: 120, dragNodes: true, zoomSpeed: 0.6, navigationButtons: false},
+  nodes: {font: {face: FONT}},
+  edges: {font: {face: FONT, size: 19, color: '#334155', background: 'rgba(255,255,255,0.96)', strokeWidth: 0},
+          color: {color: '#a3b1c2', hover: '#0f766e', highlight: '#0f766e'}, arrows: {to: {enabled: true, scaleFactor: .65}},
+          smooth: false, hoverWidth: 0.6, selectionWidth: 0.8, chosen: true},
 });
-const side = document.getElementById('side'), crumb = document.getElementById('crumb');
-const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-const typeId = l => 'T:' + l;
+let crumbs = [];
+function setCrumbs(list) {
+  crumbs = list; const el = document.getElementById('crumbs');
+  el.innerHTML = list.map((c, i) => (i ? '<span class="sep">›</span>' : '') +
+    `<button class="crumb${i === list.length - 1 ? ' cur' : ''}" data-i="${i}">${esc(c.title)}</button>`).join('');
+  el.querySelectorAll('.crumb').forEach(b => b.onclick = () => { const c = crumbs[+b.dataset.i]; if (+b.dataset.i < crumbs.length - 1) c.go(); });
+}
+function openSide(head, body) { sideHead.innerHTML = head; sideBody.innerHTML = body; wrap.classList.add('open'); }
+function closeSide() { wrap.classList.remove('open'); setTimeout(fit, 280); }
+document.getElementById('close').onclick = closeSide;
+function fit(maxZoom = 1.0, anim = false) {
+  net.setSize('100%', '100%'); net.redraw();
+  const el = document.getElementById('net'), W = el.clientWidth, H = el.clientHeight; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const pos = net.getPositions();
+  nodes.get().forEach(n => { const p = pos[n.id]; if (!p) return;
+    const w = (n.w || (n.widthConstraint && n.widthConstraint.maximum + 26) || 160) / 2, h = (n.h || 46) / 2;
+    x0 = Math.min(x0, p.x - w); x1 = Math.max(x1, p.x + w); y0 = Math.min(y0, p.y - h); y1 = Math.max(y1, p.y + h); });
+  if (x0 > x1) return;
+  if (edges.get({filter: e => e.from === e.to}).length) { y0 -= 70; }
+  const padX = 36, padTop = 74, padBot = 60;
+  const scale = Math.min(maxZoom, (W - 2 * padX) / (x1 - x0), (H - padTop - padBot) / (y1 - y0));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - ((padTop - padBot) / 2) / scale;
+  net.moveTo({position: {x: cx, y: cy}, scale, animation: anim ? {duration: 300} : false});
+}
+function refit(maxZoom) { [30, 280, 700].forEach(ms => setTimeout(() => fit(maxZoom), ms)); }
+function kicker(label) { const t = T[label]; return `<span class="kicker" style="background:${tint(t.color, .12)};color:${t.color}">${t.icon} ${label}</span>`; }
+function reset() { nodes.clear(); edges.clear(); }
 
-const POS = {Region: [-480, -200], City: [-290, -200], Pharmacy: [-70, -200], Role: [220, -200],
-  Strike: [-390, -10], Employee: [-70, 20], Shift: [220, 20], Day: [470, 160], Absence: [-330, 190],
-  PlanVersion: [-70, 290], Issue: [220, 290], Rule: [470, 290]};
-function drawSchema() {
-  nodes.clear(); edges.clear();
-  D.schema.types.forEach((t, i) => nodes.add({id: typeId(t.label), label: `${t.label}\n${t.count}`, shape: 'box',
-    x: (POS[t.label] || [700, i * 80])[0], y: (POS[t.label] || [700, i * 80])[1], fixed: true,
-    color: {background: t.color, border: '#5f6b7a', highlight: {background: t.color, border: '#0b7a75'}},
-    font: {size: 22, face: 'Source Sans Pro, Helvetica, Arial', multi: false}, margin: 16, borderWidth: 1.5,
-    shapeProperties: {borderRadius: 8}, widthConstraint: {minimum: 130},
-    title: `${t.label}: ${t.count} instances. Click to open them.`, kind: 'type', type: t.label}));
-  const pairSeen = {};
-  D.schema.edges.forEach((e, i) => { const pk = [e.from, e.to].sort().join('|'); pairSeen[pk] = (pairSeen[pk] || 0) + 1;
-    e._round = 0.06 + 0.16 * (pairSeen[pk] - 1); });
-  D.schema.edges.forEach((e, i) => edges.add({id: 'S' + i, from: typeId(e.from), to: typeId(e.to),
-    label: `${e.type} (${e.count})`, width: 1 + Math.log10(e.count + 1), kind: 'schema',
-    smooth: {type: 'curvedCW', roundness: e._round}, font: {size: 15, color: '#3d4a55', strokeWidth: 4}}));
-  crumb.textContent = 'Schema: ' + D.schema.types.length + ' entity types, ' + D.schema.edges.length + ' relationship types';
-  intro();
-  [60, 300, 900].forEach(ms => setTimeout(() => net.fit({animation: false}), ms));
+// ---------- 1. the ontology ----------
+const POS0 = {Region: [-700, -400], City: [-260, -400], Pharmacy: [180, -400], Issue: [620, -400], PlanVersion: [1120, -400],
+  Rule: [1120, -150], Strike: [-700, 60], Employee: [-260, 60], Shift: [620, 60], Absence: [-480, -170],
+  Day: [180, 215], Role: [180, 540]};
+const POS = Object.fromEntries(Object.entries(POS0).map(([k, [x, y]]) => [k, [x * 0.88, y]]));
+const LOOP = {Employee: Math.PI / 2, Pharmacy: Math.PI / 2};
+function schema() {
+  reset(); closeSideQuiet();
+  D.schema.types.forEach((t, i) => { const p = POS[t.label] || [1300, -400 + i * 120];
+    nodes.add({id: 'T:' + t.label, x: p[0], y: p[1], w: 260, h: 84, shape: 'custom', kind: 'type', type: t.label,
+      ctxRenderer: card({color: t.color, icon: t.icon, title: t.label, sub: `${fmt(t.count)} ${t.count === 1 ? 'node' : 'nodes'}`, w: 260, h: 84, big: true}),
+      title: `${t.label}: ${t.desc}\nClick to open the ${fmt(t.count)} instances.`}); });
+  const pair = {};
+  D.schema.edges.forEach((e, i) => {
+    const k = [e.from, e.to].sort().join('|'); const n = pair[k] = (pair[k] || 0) + 1;
+    const self = e.from === e.to;
+    edges.add({id: 'S' + i, from: 'T:' + e.from, to: 'T:' + e.to, label: `${e.type} · ${fmt(e.count)}`,
+      width: 1.4 + Math.log10(e.count + 1) * 0.9,
+      smooth: self ? false : (n > 1 ? {enabled: true, type: 'curvedCW', roundness: 0.16 * (n - 1)} : false),
+      selfReference: self ? {size: 30, angle: LOOP[e.from] ?? Math.PI / 2, renderBehindTheNode: true} : undefined,
+      title: `${e.from} -[${e.type}]-> ${e.to}: ${fmt(e.count)} links`});
+  });
+  setCrumbs([{title: 'Ontology', go: schema}]);
+  const doms = {}; D.schema.types.forEach(t => (doms[t.domain] = doms[t.domain] || []).push(t));
+  document.getElementById('hint').innerHTML =
+    `<span class="pill"><b>${D.schema.types.length}</b> entity types · <b>${D.schema.edges.length}</b> relationship types · click a card to open it</span>`;
+  refit(1.0);
 }
+function closeSideQuiet() { wrap.classList.remove('open'); }
 
-function intro() {
-  side.innerHTML = `<h3>The ontology</h3>
-   <p class="muted">Each box is an <b>entity type</b> stored in the Relate graph, with how many instances it has.
-   Each arrow is a <b>relationship type</b>, with how many links exist.</p>
-   <p class="muted"><b>Click a box</b> to open its instances.<br><b>Click an instance</b> to see its data and connections.</p>
-   <div class="rel"><b>ENTITY TYPES</b></div>` +
-   D.schema.types.map(t => `<div class="item" data-type="${t.label}"><span class="chip" style="background:${t.color}">&nbsp;</span>
-     ${t.label} <span class="muted">(${t.count})</span></div>`).join('') +
-   `<p class="muted" style="margin-top:10px">Plan version shown: ${esc(D.plan)}</p>`;
-  side.querySelectorAll('[data-type]').forEach(el => el.onclick = () => openType(el.dataset.type));
-}
-
-function fade(keep) {
-  // keep: set of type labels shown at full strength; everything else steps back
-  nodes.update(D.schema.types.map(t => ({id: typeId(t.label), opacity: keep.has(t.label) ? 1 : 0.25})));
-  edges.update(edges.get({filter: e => e.kind === 'schema'}).map(e => {
-    const on = keep.has(e.from.slice(2)) && keep.has(e.to.slice(2)) && keep.size > 1;
-    return {id: e.id, color: {color: on ? '#8a9aa6' : '#e6ebee'}, font: {color: on ? '#3d4a55' : '#c9d1d6', size: 15, strokeWidth: 4}};
-  }));
-}
-function showSchema(on) {
-  nodes.update(D.schema.types.map(t => ({id: typeId(t.label), hidden: !on})));
-  edges.update(edges.get({filter: e => e.kind === 'schema' || e.kind === 'instanceOf'}).map(e => ({id: e.id, hidden: !on})));
-}
-function unfade() {
-  nodes.update(D.schema.types.map(t => ({id: typeId(t.label), opacity: 1})));
-  edges.update(edges.get({filter: e => e.kind === 'schema'}).map(e => ({id: e.id, color: {color: '#b8c4cc'},
-    font: {color: '#3d4a55', size: 15, strokeWidth: 4}})));
-}
-function ring(cx, cy, k, total, r) {
-  const a = -Math.PI / 2 + 2 * Math.PI * k / Math.max(total, 1);
-  return {x: cx + r * Math.cos(a), y: cy + r * Math.sin(a)};
-}
-function addInstance(n, anchor, pos) {
-  if (!nodes.get(n.id)) nodes.add({id: n.id, label: n.caption, shape: 'dot', size: 9, ...(pos || {}),
-    color: {background: color[n.label], border: '#5f6b7a'}, font: {size: 12}, title: `${n.label}: ${n.caption}`,
-    kind: 'instance'});
-  if (anchor && !edges.get('I' + n.id)) edges.add({id: 'I' + n.id, from: n.id, to: anchor, dashes: true,
-    arrows: {to: {enabled: false}}, color: {color: '#d5dde2'}, kind: 'instanceOf'});
-}
-
-function openType(label, filter) {
-  const all = byLabel[label] || [];
-  if (!nodes.get(typeId(label))) drawSchema();
-  // show the first instances around the type box
-  showSchema(true);
-  nodes.remove(nodes.get({filter: x => x.kind !== 'type' && !(byId[x.id] && byId[x.id].label === label)}).map(x => x.id));
-  edges.remove(edges.get({filter: e => e.kind !== 'schema' && (!nodes.get(e.from) || !nodes.get(e.to))}).map(e => e.id));
-  const c = net.getPositions([typeId(label)])[typeId(label)];
-  const shown = all.slice(0, MAX_INSTANCES), R = 150 + shown.length * 4;
-  shown.forEach((n, k) => addInstance(n, typeId(label), nodes.get(n.id) ? null : ring(c.x, c.y, k, shown.length, R)));
-  fade(new Set([label]));
-  net.selectNodes([typeId(label)]);
-  net.focus(typeId(label), {scale: 0.9, animation: {duration: 400}});
-  crumb.textContent = `Schema > ${label}`;
-  const outE = D.schema.edges.filter(e => e.from === label), inE = D.schema.edges.filter(e => e.to === label);
+// ---------- 2. one entity type and its instances ----------
+const GRID_MAX = 24;
+function openType(label, q) {
+  reset();
+  const t = T[label], all = byLabel[label] || [];
+  nodes.add({id: 'C', x: 0, y: 0, w: 320, h: 88, shape: 'custom', kind: 'center', fixed: false,
+    ctxRenderer: card({color: t.color, icon: t.icon, title: label, sub: `${fmt(all.length)} instances`, w: 320, h: 88, big: true})});
+  // the instances, in a tidy grid below
+  const shown = all.slice(0, GRID_MAX), cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(shown.length * 1.6)))), cw = 262, rh = 66;
+  nodes.add({id: 'H', x: 0, y: 100, shape: 'text', label: all.length > GRID_MAX ? `First ${GRID_MAX} of ${fmt(all.length)} · search them all in the panel` : `All ${fmt(all.length)} instances`,
+    font: {size: 16, color: '#94a3b8', face: FONT, bold: true}, chosen: false});
+  shown.forEach((n, k) => {
+    const c = k % cols, r = Math.floor(k / cols);
+    nodes.add({id: n.id, x: (c - (cols - 1) / 2) * cw, y: 160 + r * rh, shape: 'box', kind: 'instance',
+      label: n.caption, title: `${label}: ${n.caption}\nClick to see its connections.`,
+      color: {background: tint(t.color, .10), border: tint(t.color, .55), hover: {background: tint(t.color, .2), border: t.color},
+              highlight: {background: tint(t.color, .25), border: t.color}},
+      font: {size: 17, color: '#0f172a', face: FONT}, margin: {top: 11, bottom: 11, left: 12, right: 12},
+      widthConstraint: {minimum: 218, maximum: 218}, shapeProperties: {borderRadius: 12}, borderWidth: 1.2});
+  });
+  if (all.length > GRID_MAX) {
+    const k = shown.length, c = k % cols, r = Math.floor(k / cols);
+    nodes.add({id: 'MORE', x: (c - (cols - 1) / 2) * cw, y: 160 + r * rh, shape: 'box', kind: 'more', label: `+ ${fmt(all.length - GRID_MAX)} more`,
+      color: {background: '#ffffff', border: '#cbd5e1'}, font: {size: 16, color: '#475569', face: FONT},
+      margin: 11, widthConstraint: {minimum: 218, maximum: 218}, shapeProperties: {borderRadius: 12, borderDashes: [5, 4]}});
+  }
+  setCrumbs([{title: 'Ontology', go: schema}, {title: label, go: () => openType(label)}]);
+  document.getElementById('hint').innerHTML = `<span class="pill">Click an instance to see its connections · the panel lists its relationships</span>`;
   const keys = [...new Set(all.flatMap(n => Object.keys(n.props)))];
-  side.innerHTML = `<span class="chip" style="background:${color[label]}">${label}</span>
-    <h3>${all.length} instances</h3><p class="muted">${esc(desc[label])}</p>
-    ${all.length > MAX_INSTANCES ? `<p class="muted">The graph shows the first ${MAX_INSTANCES}; the list below has all of them.</p>` : ''}
-    <div class="rel"><b>PROPERTIES</b><br>${keys.map(esc).join(', ')}</div>
-    <div class="rel"><b>RELATIONSHIPS</b><br>${outE.map(e => `${label} -[${e.type}]-> ${e.to} (${e.count})`).join('<br>')}${outE.length ? '<br>' : ''}
-      ${inE.filter(e => e.from !== label).map(e => `${e.from} -[${e.type}]-> ${label} (${e.count})`).join('<br>')}</div>
-    <input id="q" placeholder="Search ${label.toLowerCase()} instances..." value="${esc(filter || '')}">
-    <div class="list" id="list"></div>
-    <span class="btn" id="hide">Hide these instances</span>`;
+  openSide(`${kicker(label)}<h3>${fmt(all.length)} ${label} ${all.length === 1 ? 'instance' : 'instances'}</h3><p class="muted">${esc(t.desc)}</p>`,
+    `<div class="sec">Properties</div><div class="tags">${keys.map(k => `<span class="tag">${esc(k)}</span>`).join('')}</div>
+     <div class="sec">Relationships</div>` +
+    D.schema.edges.filter(e => e.from === label || e.to === label).map(e => {
+      const o = e.from === label ? e.to : e.from;
+      return `<div class="relrow" data-type="${o}"><span>${e.from === label ? '' : T[o].icon + ' ' + o}</span>
+        <span class="reltype">${e.from === label ? '' : '→ '}${e.type}${e.from === label ? ' →' : ''}</span>
+        <span>${e.from === label ? T[o].icon + ' ' + o : ''}</span><span class="muted" style="margin-left:auto">${fmt(e.count)}</span></div>`;
+    }).join('') +
+    `<div class="sec">All instances</div><input id="q" placeholder="Search ${label.toLowerCase()}..." value="${esc(q || '')}"><div class="list" id="list"></div>`);
+  sideBody.querySelectorAll('.relrow').forEach(el => el.onclick = () => openType(el.dataset.type));
   const draw = () => {
-    const q = document.getElementById('q').value.toLowerCase();
-    const hits = all.filter(n => !q || n.caption.toLowerCase().includes(q) || JSON.stringify(n.props).toLowerCase().includes(q));
-    document.getElementById('list').innerHTML = hits.slice(0, 300).map(n =>
-      `<div class="item" data-id="${n.id}">${esc(n.caption)}</div>`).join('') || '<div class="item muted">No match</div>';
+    const s = document.getElementById('q').value.toLowerCase();
+    const hits = all.filter(n => !s || String(n.caption).toLowerCase().includes(s) || JSON.stringify(n.props).toLowerCase().includes(s));
+    document.getElementById('list').innerHTML = hits.slice(0, 400).map(n =>
+      `<div class="item" data-id="${n.id}"><span class="dot" style="background:${t.color}"></span>${esc(n.caption)}</div>`).join('') ||
+      '<p class="muted">No match.</p>';
     document.querySelectorAll('#list [data-id]').forEach(el => el.onclick = () => openInstance(el.dataset.id));
   };
   document.getElementById('q').oninput = draw; draw();
-  document.getElementById('hide').onclick = () => hideType(label);
+  refit(1.0);
 }
 
-function hideType(label) {
-  nodes.remove(nodes.get({filter: n => n.kind === 'instance' && byId[n.id] && byId[n.id].label === label}).map(n => n.id));
-  edges.remove(edges.get({filter: e => e.kind !== 'schema' && (!nodes.get(e.from) || !nodes.get(e.to))}).map(e => e.id));
-  unfade(); intro();
-}
-
-function openInstance(id, expand = true) {
+// ---------- 3. one instance and its neighbours ----------
+const PER_GROUP = 5;
+let trail = [];
+function openInstance(id, fromTrail) {
   const n = byId[id]; if (!n) return;
-  if (!nodes.get(typeId(n.label))) drawSchema();
-  addInstance(n, typeId(n.label));
+  reset();
+  const t = T[n.label];
+  nodes.add({id: 'C', x: 0, y: 0, w: 320, h: 92, shape: 'custom', kind: 'center',
+    ctxRenderer: card({color: t.color, icon: t.icon, title: n.caption, sub: n.label, subColor: t.color, w: 320, h: 92, big: true})});
   const groups = {};
   (adj[id] || []).forEach(i => {
-    const r = D.rels[i], other = r.s === id ? r.t : r.s, dir = r.s === id ? 'out' : 'in';
-    const k = (dir === 'out' ? '→ ' : '← ') + r.type;
-    (groups[k] = groups[k] || []).push({r, i, other: byId[other]});
+    const r = D.rels[i], out = r.s === id, other = byId[out ? r.t : r.s]; if (!other) return;
+    const k = (out ? 'out|' : 'in|') + r.type + '|' + other.label;
+    (groups[k] = groups[k] || {out, type: r.type, label: other.label, list: []}).list.push({r, other});
   });
-  if (expand) {
-    // focus: keep the schema boxes (faded), drop other instances, then lay out this node's neighbourhood
-    nodes.remove(nodes.get({filter: x => x.kind !== 'type' && x.id !== id}).map(x => x.id));
-    edges.remove(edges.get({filter: e => e.kind !== 'schema'}).map(e => e.id));
-    addInstance(n, null);
-    showSchema(false);
-    const me = net.getPositions([id])[id];
-    const items = [];   // one entry per neighbour node, or one per big group
-    Object.entries(groups).forEach(([k, list]) => {
-      const real = list.filter(x => x.other);
-      if (real.length > GROUP_OVER) items.push({group: k, list: real});
-      else real.forEach(x => items.push(x));
-    });
-    const R = 170 + items.length * 6;
-    items.forEach((it, k) => {
-      const pos = ring(me.x, me.y, k, items.length, R);
-      if (it.group) {
-        const gid = 'G:' + id + ':' + it.group, lab = it.list[0].other.label;
-        nodes.add({id: gid, ...pos, shape: 'box', kind: 'group', key: it.group, owner: id,
-          label: `${it.list.length} ${lab}`, color: {background: color[lab], border: '#5f6b7a'},
-          shapeProperties: {borderRadius: 14}, font: {size: 13}, margin: 8,
-          title: `${it.list.length} ${lab} via ${it.group}. Click to list them.`});
-        const out = it.group.startsWith('→');
-        edges.add({id: 'E' + gid, from: out ? id : gid, to: out ? gid : id, label: it.group.slice(2), kind: 'rel',
-          color: {color: '#7f8c96'}});
-      } else {
-        const {r, i, other} = it;
-        if (!nodes.get(other.id)) addInstance(other, null, pos);
-        if (!edges.get('R' + i)) edges.add({id: 'R' + i, from: r.s, to: r.t, label: r.type, kind: 'rel',
-          color: {color: '#7f8c96'}});
+  const sides = {out: [], in: []};
+  Object.values(groups).sort((a, b) => a.type.localeCompare(b.type)).forEach(g => sides[g.out ? 'out' : 'in'].push(g));
+  const HUB = 330, ITEM = 650, RH = 64, GG = 30;
+  const all = [...sides.out, ...sides.in], sign = 1;
+  const rowsOf = g => Math.min(g.list.length, PER_GROUP);
+  const total = all.reduce((s, g) => s + rowsOf(g) * RH, 0) + Math.max(0, all.length - 1) * GG;
+  let y = -total / 2;
+  {
+    all.forEach((g, gi) => { const sd = g.out ? 'out' : 'in';
+      const rows = rowsOf(g), gy = y + (rows * RH) / 2 - RH / 2, hid = `HUB:${sd}:${gi}`, col = T[g.label].color;
+      nodes.add({id: hid, x: sign * HUB, y: gy, shape: 'box', kind: 'hub', label: sd === 'out' ? `${g.type} →` : `← ${g.type}`,
+        color: {background: '#ffffff', border: '#cbd5e1', hover: {background: '#f8fafc', border: '#94a3b8'}, highlight: {background: '#fff', border: '#94a3b8'}},
+        font: {size: 16, face: 'ui-monospace, Menlo, monospace', color: '#334155'}, margin: {top: 7, bottom: 7, left: 10, right: 10},
+        shapeProperties: {borderRadius: 8}, title: `${sd === 'out' ? n.caption + ' -[' + g.type + ']-> ' + g.label : g.label + ' -[' + g.type + ']-> ' + n.caption} (${g.list.length})`});
+      edges.add({from: sd === 'out' ? 'C' : hid, to: sd === 'out' ? hid : 'C', width: 1.8, arrows: {to: {enabled: sd === 'in', scaleFactor: .6}}});
+      const show = g.list.length > PER_GROUP ? g.list.slice(0, PER_GROUP - 1) : g.list;
+      show.forEach(({r, other}, k) => {
+        const nid = 'I:' + other.id + ':' + hid;
+        nodes.add({id: nid, ref: other.id, x: sign * ITEM, y: y + k * RH, shape: 'box', kind: 'instance',
+          label: `${T[other.label].icon}  ${other.caption}`, title: `${other.label}: ${other.caption}` +
+            (Object.keys(r.props).length ? '\n' + Object.entries(r.props).map(([a, b]) => a + ': ' + b).join(', ') : '') + '\nClick to move here.',
+          color: {background: tint(col, .10), border: tint(col, .55), hover: {background: tint(col, .2), border: col}, highlight: {background: tint(col, .25), border: col}},
+          font: {size: 17, color: '#0f172a', face: FONT}, margin: {top: 10, bottom: 10, left: 12, right: 12},
+          widthConstraint: {minimum: 300, maximum: 300}, shapeProperties: {borderRadius: 12}, borderWidth: 1.2});
+        edges.add({from: sd === 'out' ? hid : nid, to: sd === 'out' ? nid : hid, width: 1.3, color: {color: tint(col, .6)},
+          arrows: {to: {enabled: false}}});
+      });
+      if (g.list.length > PER_GROUP) {
+        const mid = 'M:' + hid;
+        nodes.add({id: mid, x: sign * ITEM, y: y + (PER_GROUP - 1) * RH, shape: 'box', kind: 'groupmore', owner: id, key: g,
+          label: `+ ${fmt(g.list.length - PER_GROUP + 1)} more · see all`, title: 'Click to list them all',
+          color: {background: '#fff', border: '#cbd5e1'}, font: {size: 15, color: '#475569', face: FONT},
+          margin: 10, widthConstraint: {minimum: 300, maximum: 300}, shapeProperties: {borderRadius: 12, borderDashes: [5, 4]}});
+        edges.add({from: sd === 'out' ? hid : mid, to: sd === 'out' ? mid : hid, width: 1.1, dashes: [4, 4], color: {color: '#cbd5e1'}, arrows: {to: {enabled: false}}});
       }
+      y += rows * RH + GG;
     });
   }
-  net.selectNodes([id]);
-  net.focus(id, {scale: 1.0, animation: {duration: 400}});
-  crumb.textContent = `Schema > ${n.label} > ${n.caption}   ·   click a neighbour to move to it, "Back to the schema" to start again`;
+  if (!fromTrail) { trail = trail.filter(x => x !== id); trail.push(id); trail = trail.slice(-3); }
+  setCrumbs([{title: 'Ontology', go: schema}, {title: n.label, go: () => openType(n.label)},
+    ...trail.slice(0, -1).map(x => ({title: byId[x].caption, go: () => openInstance(x, true)})),
+    {title: n.caption, go: () => {}}]);
+  document.getElementById('hint').innerHTML = `<span class="pill">Arrows show the direction of each relationship · click any node to move there</span>`;
   const props = Object.entries(n.props).map(([k, v]) => `<tr><td class="k">${esc(k)}</td><td>${
       k === 'check' ? `<pre>${esc(v)}</pre>` : esc(typeof v === 'object' ? JSON.stringify(v) : v)}</td></tr>`).join('');
-  side.innerHTML = `<span class="chip" style="background:${color[n.label]}">${n.label}</span>
-    <h3>${esc(n.caption)}</h3><table>${props}</table>` +
-    Object.entries(groups).map(([k, list]) => `<div class="rel"><b>${esc(k)}</b> <span class="muted">(${list.length})</span><br>` +
-      list.slice(0, 60).map(({r, other}) => other ? `<span class="link" data-id="${other.id}">${esc(other.caption)}</span>` +
-        (Object.keys(r.props).length ? ` <span class="muted">${esc(Object.entries(r.props).map(([a,b]) => a + ': ' + b).join(', '))}</span>` : '')
-        : '').join('<br>') + (list.length > 60 ? `<br><span class="muted">and ${list.length - 60} more</span>` : '') + '</div>').join('') +
-    `<span class="btn" id="back">Back to all ${n.label} instances</span>`;
-  side.querySelectorAll('.link').forEach(el => el.onclick = () => openInstance(el.dataset.id));
-  document.getElementById('back').onclick = () => openType(n.label);
+  openSide(`${kicker(n.label)}<h3>${esc(n.props.msg || n.caption)}</h3>`,
+    `<div class="sec">Properties</div><table>${props}</table>` +
+    Object.values(groups).map(g => `<div class="sec">${g.out ? '' : '← '}${esc(g.type)}${g.out ? ' →' : ''} · ${g.list.length} ${g.label}</div>` +
+      g.list.slice(0, 40).map(({r, other}) => `<div class="item" data-id="${other.id}"><span class="dot" style="background:${T[other.label].color}"></span>
+        <span class="link">${esc(other.caption)}</span>${Object.keys(r.props).length ? `<span class="sub">${esc(Object.entries(r.props).map(([a, b]) => a + ': ' + b).join(', '))}</span>` : ''}</div>`).join('') +
+      (g.list.length > 40 ? `<p class="muted">and ${g.list.length - 40} more</p>` : '')).join('') +
+    `<span class="btn" id="alltype">See all ${esc(n.label)} instances</span>`);
+  sideBody.querySelectorAll('[data-id]').forEach(el => el.onclick = () => openInstance(el.dataset.id));
+  document.getElementById('alltype').onclick = () => openType(n.label);
+  refit(1.0);
 }
-
 function openGroup(nd) {
-  const owner = byId[nd.owner];
-  const list = (adj[owner.id] || []).map(i => D.rels[i]).filter(r =>
-    ((r.s === owner.id ? '→ ' : '← ') + r.type) === nd.key).map(r => byId[r.s === owner.id ? r.t : r.s]).filter(Boolean);
-  side.innerHTML = `<span class="chip" style="background:${color[owner.label]}">${owner.label}</span>
-    <h3>${esc(owner.caption)} ${esc(nd.key)}</h3><p class="muted">${list.length} linked nodes. Click one to open it.</p>
-    <input id="q" placeholder="Filter..."><div class="list" id="list"></div>
-    <span class="btn" id="back">Back to ${esc(owner.caption)}</span>`;
-  const draw = () => { const q = document.getElementById('q').value.toLowerCase();
-    document.getElementById('list').innerHTML = list.filter(x => !q || x.caption.toLowerCase().includes(q))
-      .map(x => `<div class="item" data-id="${x.id}">${esc(x.caption)}</div>`).join('');
+  const g = nd.key, owner = byId[nd.owner];
+  openSide(`${kicker(g.label)}<h3>${esc(owner.caption)}: ${esc(g.type)}</h3><p class="muted">${g.list.length} ${g.label} linked. Click one to move there.</p>`,
+    `<input id="q" placeholder="Filter..."><div class="list" id="list"></div><span class="btn" id="backi">Back to ${esc(owner.caption)}</span>`);
+  const draw = () => { const s = document.getElementById('q').value.toLowerCase();
+    document.getElementById('list').innerHTML = g.list.filter(x => !s || String(x.other.caption).toLowerCase().includes(s))
+      .map(x => `<div class="item" data-id="${x.other.id}"><span class="dot" style="background:${T[g.label].color}"></span>${esc(x.other.caption)}</div>`).join('');
     document.querySelectorAll('#list [data-id]').forEach(el => el.onclick = () => openInstance(el.dataset.id)); };
   document.getElementById('q').oninput = draw; draw();
-  document.getElementById('back').onclick = () => openInstance(owner.id, false);
+  document.getElementById('backi').onclick = () => openInstance(owner.id, true);
 }
+
 net.on('click', p => {
   if (!p.nodes.length) return;
   const nd = nodes.get(p.nodes[0]);
   if (nd.kind === 'type') openType(nd.type);
-  else if (nd.kind === 'group') openGroup(nd);
-  else openInstance(nd.id);
+  else if (nd.kind === 'instance') openInstance(nd.ref || nd.id);
+  else if (nd.kind === 'groupmore') openGroup(nd);
+  else if (nd.kind === 'more') document.getElementById('q') && document.getElementById('q').focus();
 });
-document.getElementById('reset').onclick = drawSchema;
-document.getElementById('collapse').onclick = () => {
-  nodes.remove(nodes.get({filter: n => n.kind === 'instance'}).map(n => n.id));
-  edges.remove(edges.get({filter: e => e.kind !== 'schema'}).map(e => e.id)); showSchema(true); unfade(); intro();
-  net.fit({animation: true});
-};
-document.getElementById('fit').onclick = () => net.fit({animation: true});
-window.addEventListener('resize', () => net.fit());
-drawSchema();
-if (FOCUS && byId[FOCUS]) setTimeout(() => openInstance(FOCUS), 600);
+net.on('hoverNode', p => { const nd = nodes.get(p.node); document.getElementById('net').style.cursor =
+  ['type', 'instance', 'groupmore', 'more'].includes(nd.kind) ? 'pointer' : 'default'; });
+net.on('blurNode', () => document.getElementById('net').style.cursor = 'default');
+document.getElementById('fit').onclick = () => fit(1.0, true);
+document.getElementById('zin').onclick = () => net.moveTo({scale: net.getScale() * 1.25, animation: {duration: 200}});
+document.getElementById('zout').onclick = () => net.moveTo({scale: net.getScale() / 1.25, animation: {duration: 200}});
+window.addEventListener('resize', () => fit());
+let lastW = 0; new ResizeObserver(() => { const w = document.getElementById('net').clientWidth; if (Math.abs(w - lastW) > 4) { lastW = w; fit(); } })
+  .observe(document.getElementById('net'));
+if (document.fonts) document.fonts.ready.then(() => net.redraw());
+schema();
+if (FOCUS && byId[FOCUS]) setTimeout(() => openInstance(FOCUS), 150);
 </script></body></html>
 """
