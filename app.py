@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from pharmaroster import graphview, planner
+from pharmaroster import graphview, ontology, planner
 from pharmaroster.db import DEFAULT_DB, connect, rows
 
 ROOT = Path(__file__).resolve().parent
@@ -60,7 +60,7 @@ if not DEFAULT_DB.exists():
 
 st.session_state.setdefault("page", "Home")
 st.session_state.setdefault("chat", [])
-st.session_state.setdefault("graph_mode", "overview")
+st.session_state.setdefault("graph_mode", "ontology")
 
 
 def q(cypher, params=None):
@@ -169,11 +169,10 @@ def page_home():
             st.button(cta, key=f"home-{target}", on_click=go, args=(target,), width="stretch",
                       type="primary" if n == "3" else "secondary")
 
-    st.subheader("The chain at a glance")
-    st.caption("Drag nodes, scroll to zoom, click a node to see its data. NEAR links decide where staff can be sent: "
-               "Milan and Monza are connected, Verona is on its own.")
-    html, _ = graphview.render(graphview.VIEWS["chain"]["cypher"], height=440)
-    st.iframe(html, height=460)
+    st.subheader("What the graph knows")
+    st.caption("The ontology of the Relate store: entity types with their number of instances, and the relationships "
+               "between them. Click a box to open its instances, then click an instance to see its connections.")
+    st.iframe(ontology.render(plan, height=560), height=575)
 
 
 # ====================================================================== assistant
@@ -277,7 +276,9 @@ def page_problems():
                           args=("Assistant", f"Explain this problem and fix it if you can: {it['msg']}"),
                           disabled=not has_key(), help=None if has_key() else "Needs an API key")
                 a2.button("Show in graph", key=f"g-{it['id']}", on_click=go, width="stretch",
-                          args=("Graph explorer",), kwargs={"graph_mode": "issue", "graph_issue": it["id"]})
+                          args=("Graph explorer",),
+                          kwargs={"graph_mode": "ontology", "graph_issue": it["id"],
+                                  "graph_focus": ontology.find_element("Issue", "id", it["id"], DEFAULT_DB)})
                 if it["shift"]:
                     with st.popover("Who could cover it?", width="stretch"):
                         sub = planner.find_substitutes(it["shift"], plan, "Pharmacist", True, DEFAULT_DB)
@@ -401,29 +402,20 @@ def page_schedule():
 # ====================================================================== graph explorer
 def page_graph():
     st.title("🕸️ Graph explorer")
-    st.caption("This is the Relate graph the assistant reasons on. Pick a view, then drag nodes, scroll to zoom and "
-               "click any node or link to see its properties. The search button inside the graph finds a node.")
-    modes = {"overview": "Whole graph", "chain": "Stores and distances", "pharmacy": "One pharmacy",
-             "employee": "One person", "issue": "One problem", "cypher": "Your own Cypher"}
-    mode = st.segmented_control("Choose what to look at", list(modes), format_func=modes.get,
-                                key="graph_mode") or "overview"
+    st.caption("This is the Relate graph the assistant reasons on.")
+    modes = {"ontology": "Ontology explorer", "issue": "A problem in context", "cypher": "Your own Cypher"}
+    mode = st.segmented_control("View", list(modes), format_func=modes.get, key="graph_mode") or "ontology"
     params, cypher = {"plan": plan}, None
 
-    if mode == "pharmacy":
-        stores = q("""MATCH (p:Pharmacy)-[:IN]->(c:City) RETURN p.id AS id, p.name AS name, c.name AS city
-                      ORDER BY c.name, p.name""")
-        params["id"] = st.selectbox("Pharmacy", [s["id"] for s in stores],
-                                    format_func=lambda x: next(f"{s['name']} ({s['city']})"
-                                                               for s in stores if s["id"] == x))
-    elif mode == "employee":
-        people = q("""MATCH (e:Employee)-[:HOME_STORE]->(p:Pharmacy) RETURN e.id AS id, e.name AS name,
-                      p.name AS home ORDER BY e.name""")
-        c1, c2 = st.columns([3, 2])
-        params["id"] = c1.selectbox("Person", [p["id"] for p in people],
-                                    format_func=lambda x: next(f"{p['name']} · {p['home']}"
-                                                               for p in people if p["id"] == x))
-        params["week"] = c2.select_slider("Shifts of", [1, 2, 3, 4, 5], value=3, format_func=lambda w: f"Week {w}")
-    elif mode == "issue":
+    if mode == "ontology":
+        st.info("Start from the schema: each box is an entity type, each arrow a relationship type, with counts. "
+                "Click a box to open its instances, click an instance to see its data and its neighbours. "
+                "Big groups (for example the 50 shifts of a pharmacy) are folded into one node: click it to list them.")
+        focus = st.session_state.pop("graph_focus", None)
+        st.iframe(ontology.render(plan, focus=focus, height=700), height=715)
+        return
+
+    if mode == "issue":
         issues = q("MATCH (i:Issue {plan: $p}) RETURN i.id AS id, i.msg AS msg ORDER BY i.severity, i.id",
                    {"p": plan})
         if not issues:

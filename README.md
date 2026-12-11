@@ -58,8 +58,8 @@ Try asking the assistant (it answers in the language you write in):
 
 The app has six sections: **Home** (what it is and a 3-step guide), **Assistant** (chat, with the graph
 tools it used for each answer), **Problems** (one card per issue, with the rule, who could cover it and a
-link to the graph), **Schedule** (chain heatmap, one pharmacy, one person), **Graph explorer** (interactive
-views of the Relate graph and a Cypher console) and **Rules** (the rules as stored in the graph).
+link to the graph), **Schedule** (chain heatmap, one pharmacy, one person), **Graph explorer** (the ontology
+of the Relate graph, click a type to open its instances, plus a Cypher console) and **Rules** (the rules as stored in the graph).
 
 ## How we use Relate, and why
 
@@ -88,8 +88,12 @@ gets the graph schema in its system prompt and ten tools that read and write the
 `query_graph` (read-only Cypher), `generate_plan`, `list_issues`, `find_substitutes`, `assign`,
 `unassign`, `record_absence`, `record_strike`, `repair_plan`, `explain_assignment`. The LLM never
 invents assignments: it decides what to do, the deterministic engine computes, and the answer cites
-graph paths. The Graph explorer renders interactive views of the store (chain map, a pharmacy, a person, a
-problem in context, or any Cypher you type) with Relate's `relate.viz` helper and neo4j-viz.
+graph paths. The Graph explorer starts from the **ontology**: one box per entity type (Region, City, Pharmacy,
+Employee, Role, Shift, Day, Absence, Strike, PlanVersion, Issue, Rule) and one arrow per relationship
+type, with live counts read from the store. Click a type to open its instances around it; click an
+instance to see its properties and its neighbours (large groups such as 50 shifts are folded into one
+node you can open). "Show in graph" on a problem opens that Issue directly. A second mode shows a
+problem in context with Relate's `relate.viz` helper and neo4j-viz, and a third runs any Cypher you type.
 
 You can also query the store with Relate's own CLI or MCP server, for example
 `relate --database ./data/pharma.rl --read-only "MATCH (i:Issue)-[:VIOLATES]->(r:Rule) RETURN r.code, count(i)"`.
@@ -144,7 +148,9 @@ pharmaroster/db.py      Relate connection helpers
 pharmaroster/rules.py   rules and their Cypher checks (written into the graph as :Rule nodes)
 pharmaroster/planner.py solver, validator, plan versions, substitutes, what-if
 pharmaroster/agent.py   Claude agent: system prompt, tools, loop
-pharmaroster/graphview.py interactive graph views (relate.viz + neo4j-viz)
+pharmaroster/graphview.py problem-in-context views (relate.viz + neo4j-viz)
+pharmaroster/ontology.py  ontology explorer: schema from the store, click to open instances
+pharmaroster/static/      vis-network (bundled, see THIRD_PARTY.md)
 data/pharma.rl          the Relate store, with plan P1 already generated and validated
 ```
 
