@@ -153,6 +153,72 @@ div[data-testid="stPopoverBody"] {min-width: 520px;}
 .pr-none {font-size:.75rem; color:#DC2626; font-weight:700;}
 /* chat */
 [data-testid="stChatMessage"] {background:#fff; border:1px solid #E2E8F0; border-radius:1rem; padding: .9rem 1rem;}
+/* ---------- premium layer ---------- */
+.stApp {background:
+  radial-gradient(1100px 500px at 85% -120px, rgba(45,212,191,.10), transparent 60%),
+  radial-gradient(900px 420px at 20% -160px, rgba(99,102,241,.08), transparent 60%), #F4F6FA;}
+h1, h2, h3, .pr-head .t, .pr-hero .h, .pr-sec .t, .pr-kpi .v, .pr-issue-title, .pr-step .t, .pr-brand b {font-family: "Plus Jakarta Sans", Inter, sans-serif !important;}
+section[data-testid="stSidebar"] > div:first-child {background: linear-gradient(180deg, #0A1020 0%, #0B1726 60%, #0C2028 100%);}
+section[data-testid="stSidebar"] .pr-brand b {color:#F8FAFC;}
+section[data-testid="stSidebar"] .pr-brand small {color:#64748B;}
+section[data-testid="stSidebar"] .pr-logo {box-shadow: 0 0 0 1px rgba(94,234,212,.35), 0 8px 26px rgba(45,212,191,.35);}
+section[data-testid="stSidebar"] .pr-navlabel {color:#475569;}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"]:hover {background: rgba(148,163,184,.08);}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"] p {color: #94A3B8;}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"] p span[role="img"] {color: #64748B;}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] {
+  background: linear-gradient(90deg, rgba(45,212,191,.18), rgba(99,102,241,.10)); box-shadow: inset 2px 0 0 #2DD4BF;}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p,
+section[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p span[role="img"] {color: #F8FAFC; font-weight: 700;}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] p span[role="img"] {color:#5EEAD4;}
+section[data-testid="stSidebar"] .pr-status {color:#94A3B8;}
+section[data-testid="stSidebar"] code {background: rgba(148,163,184,.12); color:#5EEAD4;}
+section[data-testid="stSidebar"] .pr-blocking {background: rgba(239,68,68,.16); color:#FCA5A5;}
+section[data-testid="stSidebar"] .pr-warning {background: rgba(245,158,11,.16); color:#FCD34D;}
+section[data-testid="stSidebar"] .pr-ok {background: rgba(34,197,94,.16); color:#86EFAC;}
+section[data-testid="stSidebar"] .stButton button {background: rgba(148,163,184,.08); border-color: rgba(148,163,184,.2); color:#E2E8F0;}
+section[data-testid="stSidebar"] .stButton button:hover {border-color:#2DD4BF; color:#5EEAD4;}
+section[data-testid="stSidebar"] [data-testid="stExpander"] details {background: rgba(148,163,184,.06); border-color: rgba(148,163,184,.18);}
+/* page banner */
+.pr-head {position:relative; overflow:hidden; background: linear-gradient(120deg, var(--bg) 0%, #FFFFFF 62%); border:1px solid #E6EAF0;
+  border-radius: 22px; padding: 1.35rem 1.6rem; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 18px 40px -28px rgba(15,23,42,.25);}
+.pr-head .pr-ico {width:58px; height:58px; border-radius:16px; color:#fff !important; background: linear-gradient(135deg, var(--c) 0%, var(--c2) 100%) !important;
+  box-shadow: 0 10px 24px -8px var(--c);}
+.pr-head .t {font-size: 2rem;}
+.pr-head .s {max-width: calc(100% - 150px) !important;}
+button[data-testid="stBaseButton-primary"]:disabled {opacity: .42; filter: grayscale(.5); box-shadow: none;}
+.pr-head .deco {position:absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 130px; color: var(--c); opacity: .07;}
+/* cards */
+.st-key-card, [class*="st-key-card-"], [class*="st-key-issue-"], [class*="st-key-rule-"], .pr-kpi, .pr-wrap, .pr-day {
+  border-radius: 20px !important; transition: transform .18s ease, box-shadow .18s ease;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 14px 34px -26px rgba(15,23,42,.35) !important;}
+[class*="st-key-card-"]:hover, [class*="st-key-issue-"]:hover, [class*="st-key-rule-"]:hover, .pr-kpi:hover {
+  transform: translateY(-2px); box-shadow: 0 2px 4px rgba(15,23,42,.05), 0 22px 44px -24px rgba(15,23,42,.38) !important;}
+.pr-kpi {position:relative; overflow:hidden;}
+.pr-kpi::before {content:""; position:absolute; inset:0 0 auto 0; height:3px; background: var(--k, #0F766E);}
+.pr-kpi .v {font-size: 2.1rem;}
+.pr-kpi .top .msr {border-radius: 11px; padding: 7px;}
+/* buttons */
+button[data-testid="stBaseButton-primary"] {background: linear-gradient(135deg, #0F766E 0%, #14B8A6 100%) !important; border: 0 !important;
+  box-shadow: 0 10px 22px -10px rgba(15,118,110,.7); color:#fff !important;}
+button[data-testid="stBaseButton-primary"]:hover {filter: brightness(1.06); box-shadow: 0 14px 26px -10px rgba(15,118,110,.8);}
+button[data-testid="stBaseButton-secondary"] {background:#fff; border-color:#E2E8F0;}
+button[data-testid="stBaseButton-secondary"]:hover {border-color:#14B8A6; color:#0F766E;}
+/* hero */
+.pr-hero {border-radius: 28px; padding: 2.8rem 2.8rem 2.6rem;
+  background: radial-gradient(700px 320px at 85% 20%, rgba(45,212,191,.35), transparent 65%),
+              radial-gradient(600px 300px at 100% 100%, rgba(99,102,241,.35), transparent 60%),
+              linear-gradient(125deg, #07131F 0%, #0B2A33 45%, #0F5F5A 100%);
+  box-shadow: 0 30px 60px -30px rgba(7,19,31,.65);}
+.pr-hero .h {font-size: 2.6rem; max-width: 640px; background: linear-gradient(90deg, #FFFFFF 0%, #CCFBF1 100%); -webkit-background-clip: text; background-clip: text; color: transparent;}
+.pr-hero .p {max-width: 600px;}
+.pr-hero {display:grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.5rem; align-items:center;}
+.pr-hero svg.art {width: 100%; height: auto; position: static; opacity: 1; transform: none;}
+@media (max-width: 1200px) {.pr-hero {grid-template-columns: 1fr;} .pr-hero svg.art {display:none;}}
+/* heatmap palette */
+.pr-heat td.ok1 {background:#E6FFFA; color:#115E59;} .pr-heat td.ok2 {background:#B2F5EA; color:#134E4A;} .pr-heat td.ok3 {background:#5EEAD4; color:#134E4A;}
+.pr-heat td.bad {background: linear-gradient(135deg, #F87171, #DC2626); color:#fff; box-shadow: 0 4px 10px -2px rgba(220,38,38,.45);}
+.pr-p.ph {background:#E6FFFA; color:#115E59;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -165,6 +231,7 @@ EXAMPLES = [
     ("sick", "Report sick leave", "Laura Longo is on sick leave from January 10 to 12. Replan those days."),
     ("build", "Fix what can be fixed", "Fix the blocking problems that can be fixed, and tell me what is left for me to decide."),
 ]
+HERO_ART = '<svg class="art" viewBox="0 0 420 300" xmlns="http://www.w3.org/2000/svg"><defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><linearGradient id="ln" x1="0" x2="1"><stop offset="0" stop-color="#5EEAD4" stop-opacity=".55"/><stop offset="1" stop-color="#A5B4FC" stop-opacity=".35"/></linearGradient></defs><line x1="90" y1="150" x2="210" y2="60" stroke="url(#ln)" stroke-width="1.6"/><line x1="90" y1="150" x2="300" y2="170" stroke="url(#ln)" stroke-width="1.6"/><line x1="210" y1="60" x2="300" y2="170" stroke="url(#ln)" stroke-width="1.6"/><line x1="215" y1="250" x2="300" y2="170" stroke="url(#ln)" stroke-width="1.6"/><line x1="215" y1="250" x2="330" y2="60" stroke="url(#ln)" stroke-width="1.6"/><line x1="215" y1="250" x2="90" y2="150" stroke="url(#ln)" stroke-width="1.6"/><line x1="210" y1="60" x2="60" y2="45" stroke="url(#ln)" stroke-width="1.6"/><line x1="300" y1="170" x2="360" y2="255" stroke="url(#ln)" stroke-width="1.6"/><line x1="90" y1="150" x2="70" y2="255" stroke="url(#ln)" stroke-width="1.6"/><line x1="300" y1="170" x2="70" y2="255" stroke="url(#ln)" stroke-width="1.6"/><line x1="215" y1="250" x2="210" y2="60" stroke="url(#ln)" stroke-width="1.6"/><circle cx="210" cy="60" r="15" fill="#34D399" fill-opacity=".18" stroke="#34D399" stroke-width="1.5" filter="url(#glow)"/><circle cx="210" cy="60" r="5" fill="#34D399"/><text x="210" y="91" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Pharmacy</text><circle cx="90" cy="150" r="15" fill="#60A5FA" fill-opacity=".18" stroke="#60A5FA" stroke-width="1.5" filter="url(#glow)"/><circle cx="90" cy="150" r="5" fill="#60A5FA"/><text x="90" y="181" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Employee</text><circle cx="300" cy="170" r="15" fill="#FBBF24" fill-opacity=".18" stroke="#FBBF24" stroke-width="1.5" filter="url(#glow)"/><circle cx="300" cy="170" r="5" fill="#FBBF24"/><text x="300" y="201" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Shift</text><circle cx="330" cy="60" r="15" fill="#C084FC" fill-opacity=".18" stroke="#C084FC" stroke-width="1.5" filter="url(#glow)"/><circle cx="330" cy="60" r="5" fill="#C084FC"/><text x="330" y="91" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Rule</text><circle cx="215" cy="250" r="15" fill="#F87171" fill-opacity=".18" stroke="#F87171" stroke-width="1.5" filter="url(#glow)"/><circle cx="215" cy="250" r="5" fill="#F87171"/><text x="215" y="281" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Issue</text><circle cx="60" cy="45" r="15" fill="#2DD4BF" fill-opacity=".18" stroke="#2DD4BF" stroke-width="1.5" filter="url(#glow)"/><circle cx="60" cy="45" r="5" fill="#2DD4BF"/><text x="60" y="76" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Region</text><circle cx="360" cy="255" r="15" fill="#FCD34D" fill-opacity=".18" stroke="#FCD34D" stroke-width="1.5" filter="url(#glow)"/><circle cx="360" cy="255" r="5" fill="#FCD34D"/><text x="360" y="286" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Day</text><circle cx="70" cy="255" r="15" fill="#818CF8" fill-opacity=".18" stroke="#818CF8" stroke-width="1.5" filter="url(#glow)"/><circle cx="70" cy="255" r="5" fill="#818CF8"/><text x="70" y="286" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#CBD5E1">Role</text></svg>'
 TOOL_LABELS = {
     "query_graph": "querying the graph", "generate_plan": "generating the plan", "list_issues": "listing problems",
     "find_substitutes": "looking for substitutes", "assign": "assigning a shift", "unassign": "removing a shift",
@@ -210,10 +277,15 @@ def icon(name, size=None):
     return f'<span class="msr"{style}>{name}</span>'
 
 
+GRADS = {"#2563EB": "#60A5FA", "#DC2626": "#FB7185", "#B45309": "#F59E0B", "#7C3AED": "#A78BFA", "#7E22CE": "#C084FC",
+         "#0F766E": "#2DD4BF"}
+
+
 def header(ic, title, subtitle, color="#0F766E", bg="#E6F4F1"):
-    st.markdown(f'<div class="pr-head"><div class="pr-ico" style="background:{bg};color:{color}">{icon(ic)}</div>'
-                f'<div><div class="t">{esc(title)}</div><div class="s">{subtitle}</div></div></div>',
-                unsafe_allow_html=True)
+    st.markdown(f'<div class="pr-head" style="--c:{color};--c2:{GRADS.get(color, color)};--bg:{bg}">'
+                f'<div class="pr-ico">{icon(ic)}</div>'
+                f'<div><div class="t">{esc(title)}</div><div class="s">{subtitle}</div></div>'
+                f'<span class="msr deco">{ic}</span></div>', unsafe_allow_html=True)
 
 
 def section(title, subtitle=""):
@@ -239,7 +311,7 @@ plans = q("MATCH (p:PlanVersion) RETURN p.id AS id, p.note AS note, p.seq AS seq
 blocking = warnings = 0
 with st.sidebar:
     st.markdown('<div class="pr-brand"><div class="pr-logo">' + icon("local_pharmacy") + '</div>'
-                '<div><b>PharmaRoster</b><small>Farmacie Riunite · January 2027</small></div></div>'
+                '<div><b>PharmaRoster</b><small>Farmacie Riunite · Jan 2027</small></div></div>'
                 '<div class="pr-navlabel">Navigate</div>', unsafe_allow_html=True)
     st.radio("Go to", PAGES, key="page", format_func=lambda p: f":material/{NAV_ICONS[p]}:  {p}",
              label_visibility="collapsed")
@@ -287,7 +359,7 @@ def page_home():
     clean = q("""MATCH (s:Shift) WHERE NOT EXISTS { MATCH (i:Issue {plan: $p})-[:ABOUT]->(s) }
                  RETURN count(s) AS n""", {"p": plan})[0]["n"] if plan else 0
     st.markdown(f"""
-<div class="pr-hero">
+<div class="pr-hero"><div class="txt">
   <span class="k">{icon("hub", 16)} Built on Relate, the embedded graph database</span>
   <div class="h">Monthly staff planning, explained by the graph.</div>
   <div class="p">PharmaRoster plans the shifts of 12 pharmacies, checks them against legal and company rules,
@@ -297,12 +369,12 @@ def page_home():
     <span class="chip">{icon("verified_user")} A registered pharmacist always on duty</span>
     <span class="chip">{icon("near_me")} Moves only to nearby stores, same region</span>
     <span class="chip">{icon("beach_access")} Holidays, sick leave and strikes</span>
-  </div>
-  <span class="art msr">hub</span>
+  </div></div>
+  {HERO_ART}
 </div>""", unsafe_allow_html=True)
 
     def kpi(ic, label, value, note, color, bg):
-        return (f'<div class="pr-kpi"><div class="top">{esc(label)}<span class="msr" style="color:{color};background:{bg}">'
+        return (f'<div class="pr-kpi" style="--k:linear-gradient(90deg,{color},{bg})"><div class="top">{esc(label)}<span class="msr" style="color:{color};background:{bg}">'
                 f'{ic}</span></div><div class="v">{value}</div><div class="n">{note}</div></div>')
     ok_share = f"{clean / stats['shifts']:.1%}" if plan else "–"
     st.markdown('<div class="pr-kpis">'
@@ -396,7 +468,7 @@ def page_assistant():
     for col, (ic, title, text) in zip(st.columns(len(EXAMPLES)), EXAMPLES):
         with col.container(key=f"card-ex-{ic}"):
             st.markdown(f'<div class="pr-step"><div class="n" style="background:#DBEAFE;color:#2563EB">{icon(ic, 20)}</div>'
-                        f'<div class="t">{title}</div></div><div class="pr-text" style="min-height:4.8rem">“{esc(text)}”</div>',
+                        f'<div class="t">{title}</div></div><div class="pr-text" style="min-height:6.4rem">“{esc(text)}”</div>',
                         unsafe_allow_html=True)
             st.button("Ask this", key=f"ex-{title}", on_click=go, args=("Assistant", text), width="stretch",
                       disabled=not has_key(), icon=":material/send:")

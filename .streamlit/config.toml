@@ -1,12 +1,12 @@
 [theme]
 base = "light"
 primaryColor = "#0F766E"
-backgroundColor = "#F6F8FB"
+backgroundColor = "#F4F6FA"
 secondaryBackgroundColor = "#EEF2F6"
 textColor = "#0F172A"
 linkColor = "#0F766E"
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap, sans-serif"
-headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap, sans-serif"
+headingFont = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap, sans-serif"
 headingFontWeights = [800, 700, 700, 600, 600, 600]
 baseFontSize = 15
 baseRadius = "0.75rem"
@@ -18,8 +18,11 @@ dataframeHeaderBackgroundColor = "#F1F5F9"
 chartCategoricalColors = ["#0F766E", "#2563EB", "#F59E0B", "#EF4444", "#A855F7"]
 
 [theme.sidebar]
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F5F9"
+backgroundColor = "#0A1020"
+secondaryBackgroundColor = "#131C31"
+textColor = "#E2E8F0"
+borderColor = "#1E293B"
+primaryColor = "#2DD4BF"
 
 [browser]
 gatherUsageStats = false

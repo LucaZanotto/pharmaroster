@@ -107,62 +107,71 @@ def render(plan: str | None, focus: str | None = None, height: int = 680, db=DEF
 TEMPLATE = r"""<!doctype html>
 <html><head><meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
   * {box-sizing: border-box;}
-  html, body {margin:0; height:100%; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; color:#0f172a;}
-  #wrap {position:relative; height:__HEIGHT__px; border-radius:18px; overflow:hidden; border:1px solid #e2e8f0;
-         background-color:#f8fafc; background-image: radial-gradient(#e2e8f0 1px, transparent 1px); background-size: 22px 22px;}
+  html, body {margin:0; height:100%; font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; color:#E2E8F0; background:transparent;}
+  #wrap {position:relative; height:__HEIGHT__px; border-radius:22px; overflow:hidden; border:1px solid #1E293B;
+         background:
+           radial-gradient(900px 420px at 12% -10%, rgba(20,184,166,.20), transparent 60%),
+           radial-gradient(700px 380px at 100% 110%, rgba(99,102,241,.18), transparent 60%),
+           radial-gradient(rgba(148,163,184,.13) 1px, transparent 1.2px) 0 0/24px 24px,
+           #0A1020;
+         box-shadow: 0 24px 60px -24px rgba(2,6,23,.55), inset 0 1px 0 rgba(255,255,255,.04);}
   #net {position:absolute; top:0; left:0; bottom:0; right:0; transition: right .25s ease;}
   #wrap.open #net {right: 344px;}
   #top {position:absolute; top:14px; left:16px; right:16px; display:flex; justify-content:space-between; align-items:flex-start;
         pointer-events:none; z-index:6;}
   #wrap.open #top {right: 360px;}
-  #crumbs, .tools {pointer-events:auto; display:flex; gap:4px; align-items:center; background:rgba(255,255,255,.92);
-        border:1px solid #e2e8f0; border-radius:12px; padding:5px; box-shadow:0 2px 8px rgba(15,23,42,.06); backdrop-filter: blur(6px);}
-  .crumb {border:0; background:transparent; font:600 13px Inter, system-ui, sans-serif; color:#475569; padding:6px 10px;
-          border-radius:8px; cursor:pointer; white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis;}
-  .crumb:hover {background:#f1f5f9; color:#0f172a;}
-  .crumb.cur {color:#0f172a; background:#f1f5f9; cursor:default;}
-  .sep {color:#cbd5e1; font-size:13px;}
-  .tools button {border:0; background:transparent; width:32px; height:30px; border-radius:8px; cursor:pointer; font:600 16px Inter, sans-serif; color:#475569;}
-  .tools button:hover {background:#f1f5f9; color:#0f172a;}
+  #crumbs, .tools {pointer-events:auto; display:flex; gap:4px; align-items:center; background:rgba(15,23,42,.72);
+        border:1px solid rgba(148,163,184,.16); border-radius:14px; padding:5px; box-shadow:0 8px 24px rgba(2,6,23,.35); backdrop-filter: blur(10px);}
+  .crumb {border:0; background:transparent; font:600 13px Inter, system-ui, sans-serif; color:#94A3B8; padding:7px 11px;
+          border-radius:9px; cursor:pointer; white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis;}
+  .crumb:hover {background:rgba(148,163,184,.12); color:#F1F5F9;}
+  .crumb.cur {color:#F8FAFC; background:linear-gradient(135deg, rgba(20,184,166,.28), rgba(99,102,241,.22)); cursor:default;}
+  .sep {color:#475569; font-size:13px;}
+  .tools button {border:0; background:transparent; width:34px; height:32px; border-radius:9px; cursor:pointer; font:600 16px Inter, sans-serif; color:#94A3B8;}
+  .tools button:hover {background:rgba(148,163,184,.14); color:#F8FAFC;}
   #hint {position:absolute; left:16px; bottom:14px; z-index:5; display:flex; gap:8px; flex-wrap:wrap; align-items:center;
-         font-size:12.5px; color:#475569; pointer-events:none;}
+         font-size:12.5px; color:#94A3B8; pointer-events:none;}
   #wrap.open #hint {right: 360px;}
-  .pill {background:rgba(255,255,255,.92); border:1px solid #e2e8f0; border-radius:999px; padding:5px 11px; display:inline-flex; gap:7px; align-items:center;}
-  .dot {width:10px; height:10px; border-radius:50%; display:inline-block;}
-  #side {position:absolute; top:12px; right:12px; bottom:12px; width:324px; background:#fff; border:1px solid #e2e8f0; border-radius:16px;
-         box-shadow:0 10px 30px rgba(15,23,42,.10); transform: translateX(390px); transition: transform .25s ease; z-index:7;
-         display:flex; flex-direction:column; overflow:hidden;}
+  .pill {background:rgba(15,23,42,.7); border:1px solid rgba(148,163,184,.16); border-radius:999px; padding:6px 12px; display:inline-flex; gap:7px; align-items:center; backdrop-filter: blur(8px);}
+  .pill b {color:#5EEAD4;}
+  .dot {width:9px; height:9px; border-radius:50%; display:inline-block; box-shadow:0 0 10px currentColor;}
+  #side {position:absolute; top:12px; right:12px; bottom:12px; width:324px; background:rgba(15,23,42,.88); border:1px solid rgba(148,163,184,.16);
+         border-radius:18px; box-shadow:0 20px 50px rgba(2,6,23,.5); transform: translateX(390px); transition: transform .25s ease; z-index:7;
+         display:flex; flex-direction:column; overflow:hidden; backdrop-filter: blur(14px);}
   #wrap.open #side {transform:none;}
-  #sideHead {padding:16px 18px 12px; border-bottom:1px solid #f1f5f9; position:relative;}
+  #sideHead {padding:18px 18px 14px; border-bottom:1px solid rgba(148,163,184,.12); position:relative;}
   #sideBody {padding:12px 18px 18px; overflow:auto; flex:1;}
-  #close {position:absolute; top:12px; right:12px; border:0; background:#f1f5f9; width:28px; height:28px; border-radius:8px; cursor:pointer; font-size:16px; color:#475569;}
-  .kicker {display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:3px 9px; border-radius:999px;}
-  h3 {margin:8px 0 4px; font-size:19px; line-height:1.25; padding-right:28px;}
-  .muted {color:#64748b; font-size:13px; line-height:1.5; margin:4px 0;}
-  .sec {margin:16px 0 6px; font-size:11.5px; font-weight:700; letter-spacing:.07em; color:#94a3b8; text-transform:uppercase;}
+  #sideBody::-webkit-scrollbar {width:8px;} #sideBody::-webkit-scrollbar-thumb {background:#334155; border-radius:8px;}
+  #close {position:absolute; top:14px; right:14px; border:0; background:rgba(148,163,184,.12); width:28px; height:28px; border-radius:8px; cursor:pointer; font-size:16px; color:#CBD5E1;}
+  #close:hover {background:rgba(148,163,184,.22);}
+  .kicker {display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; padding:4px 10px; border-radius:999px;}
+  h3 {margin:10px 0 4px; font: 700 20px/1.25 "Plus Jakarta Sans", Inter, sans-serif; color:#F8FAFC; padding-right:28px; letter-spacing:-.01em;}
+  .muted {color:#94A3B8; font-size:13px; line-height:1.55; margin:4px 0;}
+  .sec {margin:18px 0 8px; font-size:11px; font-weight:700; letter-spacing:.09em; color:#64748B; text-transform:uppercase;}
   .tags {display:flex; flex-wrap:wrap; gap:5px;}
-  .tag {font-size:12px; background:#f1f5f9; color:#334155; padding:3px 8px; border-radius:6px; font-family: ui-monospace, Menlo, monospace;}
+  .tag {font-size:11.5px; background:rgba(148,163,184,.12); color:#CBD5E1; padding:3px 8px; border-radius:6px; font-family: ui-monospace, Menlo, monospace;}
   table {border-collapse:collapse; width:100%; font-size:13px;}
-  td {border-top:1px solid #f1f5f9; padding:6px 4px; vertical-align:top; word-break:break-word;}
-  td.k {color:#64748b; width:40%;}
-  .relrow {display:flex; align-items:center; gap:6px; font-size:13px; padding:6px 8px; border-radius:8px; cursor:pointer;}
-  .relrow:hover {background:#f8fafc;}
-  .reltype {font:600 11.5px ui-monospace, Menlo, monospace; color:#475569; background:#f1f5f9; padding:2px 6px; border-radius:5px;}
-  input {width:100%; padding:9px 11px; border:1px solid #e2e8f0; border-radius:10px; font:14px Inter, system-ui, sans-serif; outline:none;}
-  input:focus {border-color:#0d9488; box-shadow:0 0 0 3px rgba(13,148,136,.15);}
+  td {border-top:1px solid rgba(148,163,184,.10); padding:7px 4px; vertical-align:top; word-break:break-word; color:#E2E8F0;}
+  td.k {color:#94A3B8; width:40%;}
+  .relrow {display:flex; align-items:center; gap:6px; font-size:13px; padding:7px 8px; border-radius:9px; cursor:pointer; color:#E2E8F0;}
+  .relrow:hover {background:rgba(148,163,184,.10);}
+  .reltype {font:600 11px ui-monospace, Menlo, monospace; color:#5EEAD4; background:rgba(20,184,166,.12); padding:2px 6px; border-radius:5px;}
+  input {width:100%; padding:10px 12px; border:1px solid rgba(148,163,184,.2); background:rgba(2,6,23,.4); color:#F1F5F9; border-radius:11px; font:14px Inter, system-ui, sans-serif; outline:none;}
+  input::placeholder {color:#64748B;}
+  input:focus {border-color:#2DD4BF; box-shadow:0 0 0 3px rgba(45,212,191,.18);}
   .list {margin-top:8px;}
-  .item {display:flex; gap:8px; align-items:center; padding:7px 8px; font-size:13.5px; cursor:pointer; border-radius:8px;}
-  .item:hover {background:#f0fdfa;}
-  .item .sub {margin-left:auto; color:#94a3b8; font-size:12px;}
-  .link {color:#0f766e; cursor:pointer; font-weight:500;}
+  .item {display:flex; gap:9px; align-items:center; padding:7px 8px; font-size:13.5px; cursor:pointer; border-radius:9px; color:#E2E8F0;}
+  .item:hover {background:rgba(45,212,191,.10);}
+  .item .sub {margin-left:auto; color:#64748B; font-size:12px; text-align:right;}
+  .link {color:#5EEAD4; cursor:pointer; font-weight:500;}
   .link:hover {text-decoration:underline;}
-  pre {white-space:pre-wrap; font-size:11.5px; background:#f8fafc; border:1px solid #f1f5f9; padding:8px; border-radius:8px; margin:0;}
-  .btn {display:inline-block; margin-top:14px; padding:8px 12px; border-radius:10px; border:1px solid #0f766e; color:#0f766e; background:#fff;
-        cursor:pointer; font:600 13px Inter, system-ui, sans-serif;}
-  .btn:hover {background:#f0fdfa;}
+  pre {white-space:pre-wrap; font-size:11.5px; background:rgba(2,6,23,.5); border:1px solid rgba(148,163,184,.12); color:#CBD5E1; padding:8px; border-radius:8px; margin:0;}
+  .btn {display:inline-block; margin-top:16px; padding:9px 14px; border-radius:11px; border:0; color:#042F2E;
+        background:linear-gradient(135deg,#5EEAD4,#2DD4BF); cursor:pointer; font:700 13px Inter, system-ui, sans-serif; box-shadow:0 6px 18px rgba(45,212,191,.25);}
+  .btn:hover {filter:brightness(1.05);}
 </style></head>
 <body>
 <div id="wrap">
@@ -186,8 +195,11 @@ const FONT = 'Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
 const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = n => Number(n).toLocaleString('en-US');
-const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16), m = c => Math.round(255 - (255 - c) * a);
-  return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };   // solid colour, mixed with white
+const BASE = [15, 23, 42];   // the dark canvas colour
+const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
+  return `rgb(${c.map((v, i) => Math.round(BASE[i] + (v - BASE[i]) * a)).join(',')})`; };   // solid colour, mixed with the canvas
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const HEAD = '"Plus Jakarta Sans", Inter, "Segoe UI", system-ui, sans-serif';
 const wrap = document.getElementById('wrap'), sideHead = document.getElementById('sideHead'), sideBody = document.getElementById('sideBody');
 
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -200,17 +212,21 @@ function card(o) {
     const w = o.w || 240, h = o.h || 76;
     return {nodeDimensions: {width: w, height: h}, drawNode() {
       ctx.save(); const L = x - w / 2, Tp = y - h / 2, on = state.hover || state.selected;
-      ctx.shadowColor = 'rgba(15,23,42,.13)'; ctx.shadowBlur = on ? 26 : 14; ctx.shadowOffsetY = on ? 6 : 3;
-      rr(ctx, L, Tp, w, h, 16); ctx.fillStyle = '#fff'; ctx.fill(); ctx.shadowColor = 'transparent';
-      ctx.lineWidth = state.selected ? 3 : (on ? 2.2 : 1.2); ctx.strokeStyle = on ? o.color : '#e2e8f0'; ctx.stroke();
-      ctx.save(); rr(ctx, L, Tp, w, h, 16); ctx.clip(); ctx.fillStyle = o.color; ctx.fillRect(L, Tp, 7, h); ctx.restore();
-      const r = Math.min(24, h / 2 - 10), cx = L + 22 + r;
-      ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.fillStyle = tint(o.color, .15); ctx.fill();
-      ctx.font = `${Math.round(r * 0.95)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+      ctx.shadowColor = on ? rgba(o.color, .6) : (o.big ? rgba(o.color, .32) : 'rgba(2,6,23,.55)'); ctx.shadowBlur = on ? 34 : (o.big ? 22 : 18); ctx.shadowOffsetY = on ? 0 : 6;
+      rr(ctx, L, Tp, w, h, 18);
+      const g = ctx.createLinearGradient(L, Tp, L + w, Tp + h); g.addColorStop(0, '#18233B'); g.addColorStop(1, '#0F172A');
+      ctx.fillStyle = g; ctx.fill(); ctx.shadowColor = 'transparent';
+      const sg = ctx.createLinearGradient(L, Tp, L + w, Tp + h); sg.addColorStop(0, rgba(o.color, on ? .95 : .55)); sg.addColorStop(1, 'rgba(148,163,184,.12)');
+      ctx.lineWidth = state.selected ? 2.6 : (on ? 2 : 1.3); ctx.strokeStyle = sg; ctx.stroke();
+      const r = Math.min(24, h / 2 - 10), cx = L + 20 + r;
+      const ig = ctx.createRadialGradient(cx, y, 2, cx, y, r); ig.addColorStop(0, rgba(o.color, .38)); ig.addColorStop(1, rgba(o.color, .12));
+      ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.fillStyle = ig; ctx.fill();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = rgba(o.color, .6); ctx.stroke();
+      ctx.font = `${Math.round(r * 0.95)}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
       ctx.fillText(o.icon, cx, y + 1);
       const tx = cx + r + 14, max = L + w - 16 - tx; ctx.textAlign = 'left';
-      ctx.fillStyle = '#0f172a'; ctx.font = `700 ${o.big ? 26 : 22}px ${FONT}`; fitText(ctx, o.title, tx, o.sub ? y - (o.big ? 13 : 12) : y, max);
-      if (o.sub) { ctx.font = `500 ${o.big ? 19 : 16}px ${FONT}`; ctx.fillStyle = o.subColor || '#64748b'; fitText(ctx, o.sub, tx, y + (o.big ? 17 : 15), max); }
+      ctx.fillStyle = '#F8FAFC'; ctx.font = `700 ${o.big ? 25 : 21}px ${HEAD}`; fitText(ctx, o.title, tx, o.sub ? y - (o.big ? 13 : 12) : y, max);
+      if (o.sub) { ctx.font = `500 ${o.big ? 18 : 15}px ${FONT}`; ctx.fillStyle = o.subColor || '#94A3B8'; fitText(ctx, o.sub, tx, y + (o.big ? 17 : 15), max); }
       ctx.restore(); }};
   };
 }
@@ -220,8 +236,8 @@ const net = new vis.Network(document.getElementById('net'), {nodes, edges}, {
   layout: {improvedLayout: false},
   interaction: {hover: true, tooltipDelay: 120, dragNodes: true, zoomSpeed: 0.6, navigationButtons: false},
   nodes: {font: {face: FONT}},
-  edges: {font: {face: FONT, size: 19, color: '#334155', background: 'rgba(255,255,255,0.96)', strokeWidth: 0},
-          color: {color: '#a3b1c2', hover: '#0f766e', highlight: '#0f766e'}, arrows: {to: {enabled: true, scaleFactor: .65}},
+  edges: {font: {face: FONT, size: 18, color: '#CBD5E1', background: 'rgba(10,16,32,0.94)', strokeWidth: 0},
+          color: {color: 'rgba(148,163,184,0.42)', hover: '#5EEAD4', highlight: '#5EEAD4'}, arrows: {to: {enabled: true, scaleFactor: .65}},
           smooth: false, hoverWidth: 0.6, selectionWidth: 0.8, chosen: true},
 });
 let crumbs = [];
@@ -249,7 +265,7 @@ function fit(maxZoom = 1.0, anim = false) {
   net.moveTo({position: {x: cx, y: cy}, scale, animation: anim ? {duration: 300} : false});
 }
 function refit(maxZoom) { [30, 280, 700].forEach(ms => setTimeout(() => fit(maxZoom), ms)); }
-function kicker(label) { const t = T[label]; return `<span class="kicker" style="background:${tint(t.color, .12)};color:${t.color}">${t.icon} ${label}</span>`; }
+function kicker(label) { const t = T[label]; return `<span class="kicker" style="background:${rgba(t.color, .16)};color:${tint(t.color, 1.25)};border:1px solid ${rgba(t.color, .35)}">${t.icon} ${label}</span>`; }
 function reset() { nodes.clear(); edges.clear(); }
 
 // ---------- 1. the ontology ----------
@@ -292,20 +308,20 @@ function openType(label, q) {
   // the instances, in a tidy grid below
   const shown = all.slice(0, GRID_MAX), cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(shown.length * 1.6)))), cw = 262, rh = 66;
   nodes.add({id: 'H', x: 0, y: 100, shape: 'text', label: all.length > GRID_MAX ? `First ${GRID_MAX} of ${fmt(all.length)} · search them all in the panel` : `All ${fmt(all.length)} instances`,
-    font: {size: 16, color: '#94a3b8', face: FONT, bold: true}, chosen: false});
+    font: {size: 16, color: '#64748B', face: FONT}, chosen: false});
   shown.forEach((n, k) => {
     const c = k % cols, r = Math.floor(k / cols);
     nodes.add({id: n.id, x: (c - (cols - 1) / 2) * cw, y: 160 + r * rh, shape: 'box', kind: 'instance',
       label: n.caption, title: `${label}: ${n.caption}\nClick to see its connections.`,
-      color: {background: tint(t.color, .10), border: tint(t.color, .55), hover: {background: tint(t.color, .2), border: t.color},
-              highlight: {background: tint(t.color, .25), border: t.color}},
-      font: {size: 17, color: '#0f172a', face: FONT}, margin: {top: 11, bottom: 11, left: 12, right: 12},
+      color: {background: tint(t.color, .16), border: tint(t.color, .7), hover: {background: tint(t.color, .3), border: t.color},
+              highlight: {background: tint(t.color, .34), border: t.color}},
+      font: {size: 17, color: '#E2E8F0', face: FONT}, shadow: {enabled: true, color: 'rgba(2,6,23,.45)', size: 10, x: 0, y: 4}, margin: {top: 11, bottom: 11, left: 12, right: 12},
       widthConstraint: {minimum: 218, maximum: 218}, shapeProperties: {borderRadius: 12}, borderWidth: 1.2});
   });
   if (all.length > GRID_MAX) {
     const k = shown.length, c = k % cols, r = Math.floor(k / cols);
     nodes.add({id: 'MORE', x: (c - (cols - 1) / 2) * cw, y: 160 + r * rh, shape: 'box', kind: 'more', label: `+ ${fmt(all.length - GRID_MAX)} more`,
-      color: {background: '#ffffff', border: '#cbd5e1'}, font: {size: 16, color: '#475569', face: FONT},
+      color: {background: '#0F172A', border: '#334155'}, font: {size: 16, color: '#94A3B8', face: FONT},
       margin: 11, widthConstraint: {minimum: 218, maximum: 218}, shapeProperties: {borderRadius: 12, borderDashes: [5, 4]}});
   }
   setCrumbs([{title: 'Ontology', go: schema}, {title: label, go: () => openType(label)}]);
@@ -326,7 +342,7 @@ function openType(label, q) {
     const s = document.getElementById('q').value.toLowerCase();
     const hits = all.filter(n => !s || String(n.caption).toLowerCase().includes(s) || JSON.stringify(n.props).toLowerCase().includes(s));
     document.getElementById('list').innerHTML = hits.slice(0, 400).map(n =>
-      `<div class="item" data-id="${n.id}"><span class="dot" style="background:${t.color}"></span>${esc(n.caption)}</div>`).join('') ||
+      `<div class="item" data-id="${n.id}"><span class="dot" style="background:${t.color};color:${t.color}"></span>${esc(n.caption)}</div>`).join('') ||
       '<p class="muted">No match.</p>';
     document.querySelectorAll('#list [data-id]').forEach(el => el.onclick = () => openInstance(el.dataset.id));
   };
@@ -360,18 +376,18 @@ function openInstance(id, fromTrail) {
     all.forEach((g, gi) => { const sd = g.out ? 'out' : 'in';
       const rows = rowsOf(g), gy = y + (rows * RH) / 2 - RH / 2, hid = `HUB:${sd}:${gi}`, col = T[g.label].color;
       nodes.add({id: hid, x: sign * HUB, y: gy, shape: 'box', kind: 'hub', label: sd === 'out' ? `${g.type} →` : `← ${g.type}`,
-        color: {background: '#ffffff', border: '#cbd5e1', hover: {background: '#f8fafc', border: '#94a3b8'}, highlight: {background: '#fff', border: '#94a3b8'}},
-        font: {size: 16, face: 'ui-monospace, Menlo, monospace', color: '#334155'}, margin: {top: 7, bottom: 7, left: 10, right: 10},
+        color: {background: '#0B1222', border: '#334155', hover: {background: '#111A2E', border: '#5EEAD4'}, highlight: {background: '#111A2E', border: '#5EEAD4'}},
+        font: {size: 16, face: 'ui-monospace, Menlo, monospace', color: '#5EEAD4'}, margin: {top: 7, bottom: 7, left: 10, right: 10},
         shapeProperties: {borderRadius: 8}, title: `${sd === 'out' ? n.caption + ' -[' + g.type + ']-> ' + g.label : g.label + ' -[' + g.type + ']-> ' + n.caption} (${g.list.length})`});
-      edges.add({from: sd === 'out' ? 'C' : hid, to: sd === 'out' ? hid : 'C', width: 1.8, arrows: {to: {enabled: sd === 'in', scaleFactor: .6}}});
+      edges.add({from: sd === 'out' ? 'C' : hid, to: sd === 'out' ? hid : 'C', width: 1.8, color: {color: 'rgba(148,163,184,0.5)'}, arrows: {to: {enabled: sd === 'in', scaleFactor: .6}}});
       const show = g.list.length > PER_GROUP ? g.list.slice(0, PER_GROUP - 1) : g.list;
       show.forEach(({r, other}, k) => {
         const nid = 'I:' + other.id + ':' + hid;
         nodes.add({id: nid, ref: other.id, x: sign * ITEM, y: y + k * RH, shape: 'box', kind: 'instance',
           label: `${T[other.label].icon}  ${other.caption}`, title: `${other.label}: ${other.caption}` +
             (Object.keys(r.props).length ? '\n' + Object.entries(r.props).map(([a, b]) => a + ': ' + b).join(', ') : '') + '\nClick to move here.',
-          color: {background: tint(col, .10), border: tint(col, .55), hover: {background: tint(col, .2), border: col}, highlight: {background: tint(col, .25), border: col}},
-          font: {size: 17, color: '#0f172a', face: FONT}, margin: {top: 10, bottom: 10, left: 12, right: 12},
+          color: {background: tint(col, .16), border: tint(col, .7), hover: {background: tint(col, .3), border: col}, highlight: {background: tint(col, .34), border: col}},
+          font: {size: 17, color: '#E2E8F0', face: FONT}, shadow: {enabled: true, color: 'rgba(2,6,23,.45)', size: 10, x: 0, y: 4}, margin: {top: 10, bottom: 10, left: 12, right: 12},
           widthConstraint: {minimum: 300, maximum: 300}, shapeProperties: {borderRadius: 12}, borderWidth: 1.2});
         edges.add({from: sd === 'out' ? hid : nid, to: sd === 'out' ? nid : hid, width: 1.3, color: {color: tint(col, .6)},
           arrows: {to: {enabled: false}}});
@@ -380,9 +396,9 @@ function openInstance(id, fromTrail) {
         const mid = 'M:' + hid;
         nodes.add({id: mid, x: sign * ITEM, y: y + (PER_GROUP - 1) * RH, shape: 'box', kind: 'groupmore', owner: id, key: g,
           label: `+ ${fmt(g.list.length - PER_GROUP + 1)} more · see all`, title: 'Click to list them all',
-          color: {background: '#fff', border: '#cbd5e1'}, font: {size: 15, color: '#475569', face: FONT},
+          color: {background: '#0F172A', border: '#334155'}, font: {size: 15, color: '#94A3B8', face: FONT},
           margin: 10, widthConstraint: {minimum: 300, maximum: 300}, shapeProperties: {borderRadius: 12, borderDashes: [5, 4]}});
-        edges.add({from: sd === 'out' ? hid : mid, to: sd === 'out' ? mid : hid, width: 1.1, dashes: [4, 4], color: {color: '#cbd5e1'}, arrows: {to: {enabled: false}}});
+        edges.add({from: sd === 'out' ? hid : mid, to: sd === 'out' ? mid : hid, width: 1.1, dashes: [4, 4], color: {color: '#334155'}, arrows: {to: {enabled: false}}});
       }
       y += rows * RH + GG;
     });
@@ -397,7 +413,7 @@ function openInstance(id, fromTrail) {
   openSide(`${kicker(n.label)}<h3>${esc(n.props.msg || n.caption)}</h3>`,
     `<div class="sec">Properties</div><table>${props}</table>` +
     Object.values(groups).map(g => `<div class="sec">${g.out ? '' : '← '}${esc(g.type)}${g.out ? ' →' : ''} · ${g.list.length} ${g.label}</div>` +
-      g.list.slice(0, 40).map(({r, other}) => `<div class="item" data-id="${other.id}"><span class="dot" style="background:${T[other.label].color}"></span>
+      g.list.slice(0, 40).map(({r, other}) => `<div class="item" data-id="${other.id}"><span class="dot" style="background:${T[other.label].color};color:${T[other.label].color}"></span>
         <span class="link">${esc(other.caption)}</span>${Object.keys(r.props).length ? `<span class="sub">${esc(Object.entries(r.props).map(([a, b]) => a + ': ' + b).join(', '))}</span>` : ''}</div>`).join('') +
       (g.list.length > 40 ? `<p class="muted">and ${g.list.length - 40} more</p>` : '')).join('') +
     `<span class="btn" id="alltype">See all ${esc(n.label)} instances</span>`);
@@ -411,7 +427,7 @@ function openGroup(nd) {
     `<input id="q" placeholder="Filter..."><div class="list" id="list"></div><span class="btn" id="backi">Back to ${esc(owner.caption)}</span>`);
   const draw = () => { const s = document.getElementById('q').value.toLowerCase();
     document.getElementById('list').innerHTML = g.list.filter(x => !s || String(x.other.caption).toLowerCase().includes(s))
-      .map(x => `<div class="item" data-id="${x.other.id}"><span class="dot" style="background:${T[g.label].color}"></span>${esc(x.other.caption)}</div>`).join('');
+      .map(x => `<div class="item" data-id="${x.other.id}"><span class="dot" style="background:${T[g.label].color};color:${T[g.label].color}"></span>${esc(x.other.caption)}</div>`).join('');
     document.querySelectorAll('#list [data-id]').forEach(el => el.onclick = () => openInstance(el.dataset.id)); };
   document.getElementById('q').oninput = draw; draw();
   document.getElementById('backi').onclick = () => openInstance(owner.id, true);
