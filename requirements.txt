@@ -1,0 +1,5 @@
+relate-db>=1.6
+anthropic>=2.20
+streamlit>=1.68
+pandas>=2.0
+neo4j-viz>=1.0
