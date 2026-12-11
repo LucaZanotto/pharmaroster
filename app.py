@@ -206,7 +206,8 @@ def badge(text, kind, icon=None):
 
 
 def icon(name, size=None):
-    return f'<span class="msr"{f" style=\"font-size:{size}px\"" if size else ""}>{name}</span>'
+    style = ' style="font-size:%spx"' % size if size else ""
+    return f'<span class="msr"{style}>{name}</span>'
 
 
 def header(ic, title, subtitle, color="#0F766E", bg="#E6F4F1"):
