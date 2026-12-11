@@ -2,7 +2,7 @@
 
 python cli.py seed            rebuild data/pharma.rl from synthetic data
 python cli.py plan            generate and validate the January plan (no LLM needed)
-python cli.py issues          list problems of the latest plan
+python cli.py issues          list problems of the latest plan version
 python cli.py chat            talk to the agent (needs ANTHROPIC_API_KEY)
 """
 import sys
@@ -17,8 +17,8 @@ def main(argv):
         import seed
         print(seed.build(DEFAULT_DB))
     elif cmd == "plan":
-        r = planner.generate_plan(DEFAULT_DB, "Piano generato da CLI")
-        print(f"{r['plan']}: {r['assignments']} assegnazioni, {r['bloccanti']} bloccanti, {r['avvisi']} avvisi")
+        r = planner.generate_plan(DEFAULT_DB, "Generated from the CLI")
+        print(f"{r['plan']}: {r['assignments']} assignments, {r['blocking']} blocking, {r['warnings']} warnings")
         for i in r["issues"]:
             print(f"  [{i['severity']}] {i['rule']}: {i['msg']}")
     elif cmd == "issues":
@@ -27,8 +27,8 @@ def main(argv):
             print(f"[{i['severity']}] {i['rule']}: {i['msg']}")
     elif cmd == "chat":
         from pharmaroster.agent import Agent
-        agent = Agent(DEFAULT_DB, on_tool=lambda n, i, o: print(f"  · {n} {i}"))
-        print("PharmaRoster. Scrivi una richiesta (vuoto per uscire).")
+        agent = Agent(DEFAULT_DB, on_tool=lambda n, i, o: print(f"  - {n} {i}"))
+        print("PharmaRoster assistant. Type a request (empty line to quit).")
         while True:
             text = input("> ").strip()
             if not text:

@@ -12,12 +12,12 @@ Built for the Relate by Neo4j Hackathon 2026. All data is synthetic.
 
 ## What it does
 
-- **Plans the month.** A deterministic solver fills 618 shifts in 12 pharmacies (Milano, Monza,
+- **Plans the month.** A deterministic solver fills 618 shifts in 12 pharmacies (Milan, Monza,
   Verona) for January 2027 with 63 employees, honouring the manager's manual requests first.
 - **Validates against rules stored in the graph.** Each `(:Rule)` node carries its own Cypher check.
   The validator reads the rules from the graph, runs them and writes `(:Issue)` nodes linked to the
   rule they violate and to the shift, employee or pharmacy involved.
-- **Explains with graph paths.** "Why not send someone from Milano to Verona?" The agent answers with
+- **Explains with graph paths.** "Why not send someone from Milan to Verona?" The agent answers with
   the path: no `NEAR` relationship, different `Region`.
 - **What-if replanning.** "Laura is sick from the 10th to the 12th" becomes an `(:Absence)` node; the
   agent replans only that window in a new plan version and reports what changed.
@@ -49,12 +49,17 @@ python cli.py issues   # list the problems of the latest plan version
 python cli.py chat     # talk to the agent in the terminal
 ```
 
-Try asking the agent (Italian or English):
+Try asking the assistant (it answers in the language you write in):
 
-- "Pianifica gennaio e dimmi quali problemi restano"
-- "Why is Borgo Roma uncovered on the 15th afternoon? Can someone come from Milano?"
-- "Laura Longo è in malattia dal 10 al 12 gennaio: ripianifica"
-- "Fix the blocking problems that can be fixed"
+- "Plan January and tell me which problems are left."
+- "Why is Farmacia Borgo Roma uncovered on the afternoon of January 15? Can someone come from Milan?"
+- "Laura Longo is on sick leave from January 10 to 12. Replan those days."
+- "Fix the blocking problems that can be fixed, and tell me what is left for me to decide."
+
+The app has six sections: **Home** (what it is and a 3-step guide), **Assistant** (chat, with the graph
+tools it used for each answer), **Problems** (one card per issue, with the rule, who could cover it and a
+link to the graph), **Schedule** (chain heatmap, one pharmacy, one person), **Graph explorer** (interactive
+views of the Relate graph and a Cypher console) and **Rules** (the rules as stored in the graph).
 
 ## How we use Relate, and why
 
@@ -70,12 +75,12 @@ callbacks on several.
 | Question | Path in the graph |
 | --- | --- |
 | Can Marco cover this shift? | `(Employee)-[:HOME_STORE]->(Pharmacy)-[:NEAR]-(Pharmacy)-[:HAS_SHIFT]->(Shift)` |
-| Is a registered pharmacist on duty? | `(Shift)<-[:ASSIGNED]-(Employee)-[:HAS_ROLE {albo: true}]->(Role)` |
+| Is a registered pharmacist on duty? | `(Shift)<-[:ASSIGNED]-(Employee)-[:HAS_ROLE {registered: true}]->(Role)` |
 | Is he available? | `(Employee)-[:HAS_ABSENCE]->(Absence)`, `(Employee)-[:JOINS]->(Strike)-[:AFFECTS]->(Region)` |
 | Why is this a problem? | `(Issue)-[:VIOLATES]->(Rule)`, `(Issue)-[:ABOUT]->(Shift)` |
 | What changed? | `(PlanVersion)-[:DERIVED_FROM]->(PlanVersion)` |
 
-The rules themselves are data. Adding a rule means adding a `(:Rule {code, severity, text, source, check})`
+The rules themselves are data. Adding a rule means adding a `(:Rule {code, severity, title, text, source, check})`
 node; the validator and the agent pick it up without code changes.
 
 **Agent and connected context.** The agent (Claude, via the Anthropic Messages API with tool use)
@@ -83,7 +88,8 @@ gets the graph schema in its system prompt and ten tools that read and write the
 `query_graph` (read-only Cypher), `generate_plan`, `list_issues`, `find_substitutes`, `assign`,
 `unassign`, `record_absence`, `record_strike`, `repair_plan`, `explain_assignment`. The LLM never
 invents assignments: it decides what to do, the deterministic engine computes, and the answer cites
-graph paths. The app also renders the subgraph around any issue with Relate's `relate.viz` helper.
+graph paths. The Graph explorer renders interactive views of the store (chain map, a pharmacy, a person, a
+problem in context, or any Cypher you type) with Relate's `relate.viz` helper and neo4j-viz.
 
 You can also query the store with Relate's own CLI or MCP server, for example
 `relate --database ./data/pharma.rl --read-only "MATCH (i:Issue)-[:VIOLATES]->(r:Rule) RETURN r.code, count(i)"`.
@@ -96,7 +102,7 @@ Nodes: `Region`, `City`, `Pharmacy`, `Employee`, `Role`, `Day`, `Shift`, `Absenc
 ```
 (:Region)<-[:IN]-(:City)<-[:IN]-(:Pharmacy)-[:NEAR {km, minutes}]-(:Pharmacy)
 (:Employee)-[:HOME_STORE]->(:Pharmacy)
-(:Employee)-[:HAS_ROLE {albo, albo_n}]->(:Role)
+(:Employee)-[:HAS_ROLE {registered, license_no}]->(:Role)
 (:Pharmacy)-[:HAS_SHIFT]->(:Shift)-[:ON]->(:Day)
 (:Shift)-[:REQUIRES {min}]->(:Role)
 (:Employee)-[:ASSIGNED {plan, locked, source}]->(:Shift)
@@ -117,27 +123,28 @@ region" is a property of the graph, not an `if` in the code.
 
 | Code | Severity | Rule |
 | --- | --- | --- |
-| ALBO | blocking | Every open shift has at least one pharmacist registered with the albo |
-| COPERTURA | blocking | Minimum staff per role per shift |
-| ASSENZA | blocking | Nobody works during holiday, sickness or leave |
-| SCIOPERO | blocking | Nobody works on a strike they declared they join |
-| DOPPIO_TURNO | blocking | At most one shift per day |
-| DISTANZA | blocking | Only the home store or a `NEAR` store in the same region |
-| ORE_SETTIMANALI | blocking | Weekly hours within contract |
-| GIORNI_CONSECUTIVI | blocking | At most 6 consecutive working days |
-| INCOMPATIBILI | warning | Flagged pairs should not share a shift |
-| PREFERENZE | warning | Requested days off are respected when possible |
+| REGISTERED_PHARMACIST | blocking | Every open shift has at least one pharmacist registered with the Order (albo) |
+| MIN_STAFF | blocking | Minimum staff per role per shift |
+| ABSENCE | blocking | Nobody works during holiday, sick leave or personal leave |
+| STRIKE | blocking | Nobody works on a strike they declared they join |
+| ONE_SHIFT_PER_DAY | blocking | At most one shift per day |
+| DISTANCE | blocking | Only the home store or a `NEAR` store in the same region |
+| WEEKLY_HOURS | blocking | Weekly hours within contract |
+| CONSECUTIVE_DAYS | blocking | At most 6 consecutive working days |
+| INCOMPATIBLE | warning | Flagged pairs should not share a shift |
+| DAY_OFF_REQUEST | warning | Requested days off are respected when possible |
 
 ## Project layout
 
 ```
-app.py                  Streamlit UI: chat, issues, calendar, per-store view, graph views
+app.py                  Streamlit UI: home, assistant, problems, schedule, graph explorer, rules
 cli.py                  command line
 seed.py                 synthetic data -> data/pharma.rl
 pharmaroster/db.py      Relate connection helpers
 pharmaroster/rules.py   rules and their Cypher checks (written into the graph as :Rule nodes)
 pharmaroster/planner.py solver, validator, plan versions, substitutes, what-if
 pharmaroster/agent.py   Claude agent: system prompt, tools, loop
+pharmaroster/graphview.py interactive graph views (relate.viz + neo4j-viz)
 data/pharma.rl          the Relate store, with plan P1 already generated and validated
 ```
 

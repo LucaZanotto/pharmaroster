@@ -6,26 +6,28 @@ Every check receives $plan and returns rows with: shift, employee, pharmacy, msg
 
 RULES = [
     {
-        "code": "ALBO",
-        "severity": "bloccante",
-        "text": "In ogni turno aperto deve esserci almeno un farmacista iscritto all'albo.",
-        "source": "L. 475/1968 e R.D. 1706/1938: la farmacia opera sotto la responsabilità di un farmacista abilitato e iscritto all'albo.",
+        "code": "REGISTERED_PHARMACIST",
+        "severity": "blocking",
+        "title": "Registered pharmacist on duty",
+        "text": "Every open shift needs at least one pharmacist registered with the Order of Pharmacists (albo).",
+        "source": "Italian law (L. 475/1968, R.D. 1706/1938): a pharmacy operates under a registered pharmacist.",
         "check": """
 MATCH (p:Pharmacy)-[:HAS_SHIFT]->(s:Shift)
 WHERE NOT EXISTS {
   MATCH (e:Employee)-[a:ASSIGNED]->(s)
-  MATCH (e)-[h:HAS_ROLE]->(:Role {name: 'Farmacista'})
-  WHERE a.plan = $plan AND h.albo = true
+  MATCH (e)-[h:HAS_ROLE]->(:Role {name: 'Pharmacist'})
+  WHERE a.plan = $plan AND h.registered = true
 }
 RETURN s.id AS shift, null AS employee, p.id AS pharmacy,
-       "Nessun farmacista iscritto all'albo: " + p.name + ', ' + s.date + ' ' + s.slot AS msg
+       'No registered pharmacist at ' + p.name + ' on ' + s.date + ' (' + s.slot + ')' AS msg
 """,
     },
     {
-        "code": "COPERTURA",
-        "severity": "bloccante",
-        "text": "Ogni turno deve avere il numero minimo di persone richiesto per ruolo.",
-        "source": "Fabbisogno minimo definito dalla catena per farmacia e fascia oraria.",
+        "code": "MIN_STAFF",
+        "severity": "blocking",
+        "title": "Minimum staff per role",
+        "text": "Every shift needs the minimum number of people per role.",
+        "source": "Staffing minimums set by the chain per store and time slot.",
         "check": """
 MATCH (p:Pharmacy)-[:HAS_SHIFT]->(s:Shift)-[r:REQUIRES]->(role:Role)
 OPTIONAL MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s)
@@ -33,79 +35,85 @@ WHERE (e)-[:HAS_ROLE]->(role)
 WITH p, s, r, role, count(e) AS n
 WHERE n < r.min
 RETURN s.id AS shift, null AS employee, p.id AS pharmacy,
-       'Copertura insufficiente: ' + p.name + ', ' + s.date + ' ' + s.slot + ' ha ' + toString(n) + ' ' + role.name + ' su ' + toString(r.min) + ' richiesti' AS msg
+       p.name + ' on ' + s.date + ' (' + s.slot + ') has ' + toString(n) + ' of ' + toString(r.min) + ' ' + toLower(role.name) + '(s) needed' AS msg
 """,
     },
     {
-        "code": "ASSENZA",
-        "severity": "bloccante",
-        "text": "Nessuno può essere assegnato durante ferie, malattia o permesso.",
-        "source": "CCNL farmacie private e normativa su ferie e malattia.",
+        "code": "ABSENCE",
+        "severity": "blocking",
+        "title": "No work during absences",
+        "text": "Nobody can be scheduled during holiday, sick leave or personal leave.",
+        "source": "National collective agreement for private pharmacies; labour law.",
         "check": """
 MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s:Shift)<-[:HAS_SHIFT]-(p:Pharmacy)
 MATCH (e)-[:HAS_ABSENCE]->(ab:Absence)
 WHERE ab.start <= s.date AND s.date <= ab.end
 RETURN s.id AS shift, e.id AS employee, p.id AS pharmacy,
-       e.name + " è assegnato a " + p.name + ' il ' + s.date + " ma è in " + ab.type AS msg
+       e.name + ' is scheduled at ' + p.name + ' on ' + s.date + ' but is on ' + ab.type AS msg
 """,
     },
     {
-        "code": "SCIOPERO",
-        "severity": "bloccante",
-        "text": "Chi ha dichiarato adesione a uno sciopero non può essere assegnato quel giorno.",
-        "source": "Art. 40 Costituzione; L. 146/1990 sui servizi pubblici essenziali.",
+        "code": "STRIKE",
+        "severity": "blocking",
+        "title": "Respect declared strikes",
+        "text": "Someone who declared they join a strike cannot be scheduled that day.",
+        "source": "Art. 40 of the Italian Constitution; L. 146/1990 on essential public services.",
         "check": """
 MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s:Shift)<-[:HAS_SHIFT]-(p:Pharmacy)
 MATCH (e)-[:JOINS]->(st:Strike)
 WHERE st.date = s.date
 RETURN s.id AS shift, e.id AS employee, p.id AS pharmacy,
-       e.name + ' aderisce allo sciopero del ' + st.date + " ma è assegnato a " + p.name AS msg
+       e.name + ' joins the strike on ' + st.date + ' but is scheduled at ' + p.name AS msg
 """,
     },
     {
-        "code": "DOPPIO_TURNO",
-        "severity": "bloccante",
-        "text": "Una persona fa al massimo un turno al giorno.",
-        "source": "Regola interna della catena (turni da 5,5 ore, niente doppie fasce).",
+        "code": "ONE_SHIFT_PER_DAY",
+        "severity": "blocking",
+        "title": "One shift per day",
+        "text": "A person works at most one shift per day.",
+        "source": "Chain policy (5.5-hour shifts, no double slots).",
         "check": """
 MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s:Shift)
 WITH e, s.date AS date, collect(s.id) AS shifts
 WHERE size(shifts) > 1
 RETURN shifts[1] AS shift, e.id AS employee, null AS pharmacy,
-       e.name + ' ha ' + toString(size(shifts)) + ' turni il ' + date AS msg
+       e.name + ' has ' + toString(size(shifts)) + ' shifts on ' + date AS msg
 """,
     },
     {
-        "code": "DISTANZA",
-        "severity": "bloccante",
-        "text": "Si può lavorare solo nella propria farmacia o in una farmacia vicina (NEAR) della stessa regione.",
-        "source": "Politica di mobilita della catena: trasferte entro 25 km, mai fuori regione.",
+        "code": "DISTANCE",
+        "severity": "blocking",
+        "title": "Home store or a nearby store only",
+        "text": "Staff work only in their home store or in a NEAR store of the same region.",
+        "source": "Chain mobility policy: transfers within 25 km, never across regions.",
         "check": """
 MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s:Shift)<-[:HAS_SHIFT]-(p:Pharmacy)
 MATCH (e)-[:HOME_STORE]->(home:Pharmacy)
 WHERE home <> p AND NOT EXISTS { MATCH (home)-[:NEAR]-(p) }
 RETURN s.id AS shift, e.id AS employee, p.id AS pharmacy,
-       e.name + ' (sede ' + home.name + ") è assegnato a " + p.name + ", che non è vicina o è in un'altra regione" AS msg
+       e.name + ' (based at ' + home.name + ') is scheduled at ' + p.name + ', which is not nearby or is in another region' AS msg
 """,
     },
     {
-        "code": "ORE_SETTIMANALI",
-        "severity": "bloccante",
-        "text": "Le ore settimanali non possono superare quelle del contratto.",
-        "source": "Contratto individuale; CCNL farmacie private.",
+        "code": "WEEKLY_HOURS",
+        "severity": "blocking",
+        "title": "Contract hours",
+        "text": "Weekly hours cannot exceed the contract.",
+        "source": "Individual contract; national collective agreement.",
         "check": """
 MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s:Shift)
 WITH e, s.week AS week, sum(s.hours) AS hours
 WHERE hours > e.weekly_hours
 RETURN null AS shift, e.id AS employee, null AS pharmacy,
-       e.name + ' ha ' + toString(hours) + ' ore nella settimana ' + toString(week) + ' su ' + toString(e.weekly_hours) + ' da contratto' AS msg
+       e.name + ' has ' + toString(hours) + ' hours in week ' + toString(week) + ' (contract: ' + toString(e.weekly_hours) + ')' AS msg
 """,
     },
     {
-        "code": "GIORNI_CONSECUTIVI",
-        "severity": "bloccante",
-        "text": "Al massimo 6 giorni lavorativi consecutivi.",
-        "source": "D.Lgs. 66/2003, riposo settimanale.",
+        "code": "CONSECUTIVE_DAYS",
+        "severity": "blocking",
+        "title": "Weekly rest",
+        "text": "At most 6 consecutive working days.",
+        "source": "D.Lgs. 66/2003 on working time and weekly rest.",
         "check": """
 MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s:Shift)
 WITH e, collect(DISTINCT s.day_n) AS days
@@ -113,32 +121,34 @@ UNWIND days AS d
 WITH e, d, days
 WHERE all(k IN range(d, d + 6) WHERE k IN days)
 RETURN null AS shift, e.id AS employee, null AS pharmacy,
-       e.name + ' lavora 7 giorni di fila a partire dal giorno ' + toString(d) AS msg
+       e.name + ' works 7 days in a row starting on day ' + toString(d) AS msg
 """,
     },
     {
-        "code": "INCOMPATIBILI",
-        "severity": "avviso",
-        "text": "Le coppie segnalate come incompatibili non dovrebbero lavorare nello stesso turno.",
-        "source": "Segnalazioni del responsabile del personale.",
+        "code": "INCOMPATIBLE",
+        "severity": "warning",
+        "title": "Incompatible colleagues",
+        "text": "Pairs flagged as incompatible should not share a shift.",
+        "source": "Reports from the HR manager.",
         "check": """
 MATCH (x:Employee)-[:CANNOT_WORK_WITH]->(y:Employee)
 MATCH (x)-[:ASSIGNED {plan: $plan}]->(s:Shift)<-[:ASSIGNED {plan: $plan}]-(y)
 MATCH (p:Pharmacy)-[:HAS_SHIFT]->(s)
 RETURN s.id AS shift, x.id AS employee, p.id AS pharmacy,
-       x.name + " e " + y.name + ' sono nello stesso turno (' + p.name + ', ' + s.date + ' ' + s.slot + ')' AS msg
+       x.name + ' and ' + y.name + ' share a shift (' + p.name + ', ' + s.date + ' ' + s.slot + ')' AS msg
 """,
     },
     {
-        "code": "PREFERENZE",
-        "severity": "avviso",
-        "text": "Quando possibile si rispettano i giorni liberi richiesti.",
-        "source": "Preferenze raccolte dai dipendenti.",
+        "code": "DAY_OFF_REQUEST",
+        "severity": "warning",
+        "title": "Requested days off",
+        "text": "Requested days off are respected when possible.",
+        "source": "Preferences collected from staff.",
         "check": """
 MATCH (e:Employee)-[a:ASSIGNED {plan: $plan}]->(s:Shift)-[:ON]->(d:Day)
 MATCH (e)-[:PREFERS_OFF]->(d)
 RETURN s.id AS shift, e.id AS employee, null AS pharmacy,
-       e.name + ' aveva chiesto il ' + d.date + ' libero' AS msg
+       e.name + ' asked for ' + d.date + ' off' AS msg
 """,
     },
 ]

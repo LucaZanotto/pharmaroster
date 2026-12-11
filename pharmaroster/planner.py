@@ -18,7 +18,7 @@ def _load(c, plan: str | None = None) -> dict:
     emps = {r["id"]: r for r in rows(c, """
         MATCH (e:Employee)-[h:HAS_ROLE]->(r:Role), (e)-[:HOME_STORE]->(p:Pharmacy)
         RETURN e.id AS id, e.name AS name, e.weekly_hours AS weekly_hours, r.name AS role,
-               h.albo AS albo, p.id AS home""")}
+               h.registered AS registered, p.id AS home""")}
     near = defaultdict(dict)
     for r in rows(c, "MATCH (a:Pharmacy)-[n:NEAR]->(b:Pharmacy) RETURN a.id AS a, b.id AS b, n.km AS km"):
         near[r["a"]][r["b"]] = r["km"]
@@ -37,7 +37,7 @@ def _load(c, plan: str | None = None) -> dict:
             if r["start"] <= s["date"] <= r["end"]:
                 unavailable[(r["e"], s["date"])] = r["type"]
     for r in rows(c, "MATCH (e:Employee)-[:JOINS]->(s:Strike) RETURN e.id AS e, s.date AS date"):
-        unavailable[(r["e"], r["date"])] = "sciopero"
+        unavailable[(r["e"], r["date"])] = "strike"
     incompat = set()
     for r in rows(c, "MATCH (a:Employee)-[:CANNOT_WORK_WITH]-(b:Employee) RETURN a.id AS a, b.id AS b"):
         incompat.add((r["a"], r["b"]))
@@ -95,17 +95,17 @@ class _State:
         """None if emp can take shift sid, else the reason (used for explanations too)."""
         d, s, e = self.d, self.d["shifts"][sid], self.d["emps"][emp]
         if e["home"] != s["pharmacy"] and s["pharmacy"] not in d["near"][e["home"]]:
-            return "farmacia non vicina o in altra regione"
+            return "store not nearby or in another region"
         if (emp, s["date"]) in d["unavailable"]:
             return d["unavailable"][(emp, s["date"])]
         if s["date"] in self.dates[emp]:
-            return "ha gia un turno quel giorno"
+            return "already has a shift that day"
         if self.week_hours[(emp, s["week"])] + s["hours"] > e["weekly_hours"]:
-            return "supererebbe le ore settimanali"
+            return "would exceed weekly contract hours"
         if self.run_length(emp, s["day_n"]) > MAX_CONSECUTIVE:
-            return "supererebbe 6 giorni consecutivi"
+            return "would exceed 6 consecutive days"
         if any((emp, o) in d["incompat"] for o in self.by_shift[sid]):
-            return "incompatibile con un collega nel turno"
+            return "incompatible with a colleague on that shift"
         return None
 
     def score(self, emp, sid) -> float:
@@ -118,24 +118,24 @@ class _State:
 
 
 def _missing(state, sid):
-    """Open slots for a shift as (role, need_albo). The first pharmacist slot must be filled by a
+    """Open slots for a shift as (role, need_registered). The first pharmacist slot must be filled by a
     registered pharmacist if nobody registered is there yet; if all pharmacist slots are taken by
     non-registered staff, one extra registered slot is opened."""
     d = state.d
     present = state.by_shift[sid]
-    has_albo = any(d["emps"][p]["role"] == "Farmacista" and d["emps"][p]["albo"] for p in present)
+    has_registered = any(d["emps"][p]["role"] == "Pharmacist" and d["emps"][p]["registered"] for p in present)
     out = []
     for role, mn in sorted(d["req"][sid].items()):
         have = sum(1 for p in present if d["emps"][p]["role"] == role)
         for _ in range(max(mn - have, 0)):
             out.append([role, False])
-    if not has_albo:
-        ph = [o for o in out if o[0] == "Farmacista"]
+    if not has_registered:
+        ph = [o for o in out if o[0] == "Pharmacist"]
         if ph:
             ph[0][1] = True
         else:
-            out.append(["Farmacista", True])
-    out.sort(key=lambda o: (not o[1], o[0] != "Farmacista"))
+            out.append(["Pharmacist", True])
+    out.sort(key=lambda o: (not o[1], o[0] != "Pharmacist"))
     return [tuple(o) for o in out]
 
 
@@ -143,12 +143,12 @@ def _fill(state, shift_ids, source="solver"):
     """Greedy fill of the given shifts. Returns new assignments [(emp, sid)]."""
     d = state.d
     new = []
-    order = sorted(shift_ids, key=lambda sid: (d["shifts"][sid]["day_n"], d["shifts"][sid]["slot"],
+    order = sorted(shift_ids, key=lambda sid: (d["shifts"][sid]["day_n"], d["shifts"][sid]["slot"] != "morning",
                                                 -sum(d["req"][sid].values())))
     for sid in order:
-        for role, need_albo in _missing(state, sid):
+        for role, need_registered in _missing(state, sid):
             cands = [e for e, info in d["emps"].items()
-                     if info["role"] == role and (info["albo"] or not need_albo)
+                     if info["role"] == role and (info["registered"] or not need_registered)
                      and e not in state.by_shift[sid] and state.why_not(e, sid) is None]
             if not cands:
                 continue
@@ -180,7 +180,7 @@ def _write_assignments(c, plan, items):
         {"plan": plan, "xs": items})
 
 
-def generate_plan(db=DEFAULT_DB, note: str = "Piano generato") -> dict:
+def generate_plan(db=DEFAULT_DB, note: str = "Generated plan") -> dict:
     """Full month plan: manager's locked requests first, then greedy fill. Validates at the end."""
     with connect(db) as c:
         data = _load(c)
@@ -188,12 +188,12 @@ def generate_plan(db=DEFAULT_DB, note: str = "Piano generato") -> dict:
         items = []
         for m in data["manual"]:
             st.add(m["emp"], m["shift"])
-            items.append({"emp": m["emp"], "shift": m["shift"], "locked": True, "source": "responsabile"})
+            items.append({"emp": m["emp"], "shift": m["shift"], "locked": True, "source": "manager"})
         for emp, sid in _fill(st, list(data["shifts"])):
             items.append({"emp": emp, "shift": sid, "locked": False, "source": "solver"})
         plan = _next_plan_id(c)
         seq = int(plan[1:])
-        run(c, "CREATE (:PlanVersion {id: $id, seq: $seq, month: '2027-01', created: $t, note: $note, status: 'bozza'})",
+        run(c, "CREATE (:PlanVersion {id: $id, seq: $seq, month: '2027-01', created: $t, note: $note, status: 'draft'})",
             {"id": plan, "seq": seq, "t": _now(), "note": note})
         _write_assignments(c, plan, items)
     summary = validate_plan(plan, db)
@@ -203,7 +203,7 @@ def generate_plan(db=DEFAULT_DB, note: str = "Piano generato") -> dict:
 
 def _copy_plan(c, src: str, note: str) -> str:
     plan = _next_plan_id(c)
-    run(c, "CREATE (:PlanVersion {id: $id, seq: $seq, month: '2027-01', created: $t, note: $note, status: 'bozza'})",
+    run(c, "CREATE (:PlanVersion {id: $id, seq: $seq, month: '2027-01', created: $t, note: $note, status: 'draft'})",
         {"id": plan, "seq": int(plan[1:]), "t": _now(), "note": note})
     run(c, "MATCH (p:PlanVersion {id: $new}), (q:PlanVersion {id: $src}) CREATE (p)-[:DERIVED_FROM]->(q)",
         {"new": plan, "src": src})
@@ -234,7 +234,7 @@ def validate_plan(plan: str, db=DEFAULT_DB) -> dict:
     by = defaultdict(int)
     for i in issues:
         by[i["severity"]] += 1
-    return {"plan": plan, "bloccanti": by["bloccante"], "avvisi": by["avviso"],
+    return {"plan": plan, "blocking": by["blocking"], "warnings": by["warning"],
             "issues": [{k: i[k] for k in ("id", "rule", "severity", "msg")} for i in issues]}
 
 
@@ -247,7 +247,7 @@ def list_issues(plan: str, severity: str | None = None, db=DEFAULT_DB) -> list[d
                                  s.id AS shift ORDER BY i.severity, i.id""", {"plan": plan, "sev": severity})
 
 
-def find_substitutes(shift: str, plan: str, role: str = "Farmacista", albo_only: bool = True,
+def find_substitutes(shift: str, plan: str, role: str = "Pharmacist", registered_only: bool = True,
                      db=DEFAULT_DB, limit: int = 8) -> dict:
     """Candidates for a shift ranked by distance and spare hours, plus who was excluded and why."""
     with connect(db, read_only=True) as c:
@@ -258,7 +258,7 @@ def find_substitutes(shift: str, plan: str, role: str = "Farmacista", albo_only:
     s = data["shifts"][shift]
     ok, excluded = [], []
     for e, info in data["emps"].items():
-        if info["role"] != role or (albo_only and not info["albo"]) or e in st.by_shift[shift]:
+        if info["role"] != role or (registered_only and not info["registered"]) or e in st.by_shift[shift]:
             continue
         if info["home"] != s["pharmacy"] and s["pharmacy"] not in data["near"][info["home"]]:
             continue  # far away: not even listed
@@ -282,17 +282,17 @@ def assign(plan: str, employee: str, shift: str, replace_employee: str | None = 
            db=DEFAULT_DB) -> dict:
     """Manual change on a new plan version (keeps history), then revalidate."""
     with connect(db) as c:
-        new = _copy_plan(c, plan, f"Modifica: {employee} su {shift}")
+        new = _copy_plan(c, plan, f"Change: {employee} on {shift}")
         if replace_employee:
             run(c, """MATCH (:Employee {id: $e})-[a:ASSIGNED {plan: $p}]->(:Shift {id: $s}) DELETE a""",
                 {"e": replace_employee, "p": new, "s": shift})
-        _write_assignments(c, new, [{"emp": employee, "shift": shift, "locked": True, "source": "agente"}])
+        _write_assignments(c, new, [{"emp": employee, "shift": shift, "locked": True, "source": "agent"}])
     return validate_plan(new, db)
 
 
 def unassign(plan: str, employee: str, shift: str, db=DEFAULT_DB) -> dict:
     with connect(db) as c:
-        new = _copy_plan(c, plan, f"Rimozione: {employee} da {shift}")
+        new = _copy_plan(c, plan, f"Removal: {employee} from {shift}")
         run(c, "MATCH (:Employee {id: $e})-[a:ASSIGNED {plan: $p}]->(:Shift {id: $s}) DELETE a",
             {"e": employee, "p": new, "s": shift})
     return validate_plan(new, db)
@@ -311,7 +311,7 @@ def record_strike(region: str, date: str, employees: list[str], db=DEFAULT_DB) -
     sid = f"S-{date}-{region[:3].upper()}"
     with connect(db) as c:
         run(c, """MATCH (r:Region {name: $region})
-                  MERGE (s:Strike {id: $id}) SET s.date = $date, s.scope = 'regionale'
+                  MERGE (s:Strike {id: $id}) SET s.date = $date, s.scope = 'regional'
                   MERGE (s)-[:AFFECTS]->(r)""", {"region": region, "id": sid, "date": date})
         run(c, """UNWIND $xs AS x MATCH (e:Employee {id: x}), (s:Strike {id: $id}) MERGE (e)-[:JOINS]->(s)""",
             {"xs": employees, "id": sid})
@@ -322,7 +322,7 @@ def repair_plan(plan: str, start: str, end: str, db=DEFAULT_DB) -> dict:
     """What-if replanning: new version where only the window [start, end] is touched.
     Assignments in the window that now break a hard rule are dropped, then open slots are refilled."""
     with connect(db) as c:
-        new = _copy_plan(c, plan, f"Ripianificazione {start} - {end}")
+        new = _copy_plan(c, plan, f"Replan {start} to {end}")
         data = _load(c, new)
         st = _State(data)
         for a in data["assigned"]:
@@ -340,14 +340,14 @@ def repair_plan(plan: str, start: str, end: str, db=DEFAULT_DB) -> dict:
         run(c, """UNWIND $xs AS x MATCH (:Employee {id: x.emp})-[a:ASSIGNED {plan: $p}]->(:Shift {id: x.shift})
                   DELETE a""", {"xs": dropped, "p": new})
         window = [sid for sid, s in data["shifts"].items() if start <= s["date"] <= end]
-        added = _fill(st, window, source="ripianificazione")
-        _write_assignments(c, new, [{"emp": e, "shift": s, "locked": False, "source": "ripianificazione"}
+        added = _fill(st, window, source="replan")
+        _write_assignments(c, new, [{"emp": e, "shift": s, "locked": False, "source": "replan"}
                                     for e, s in added])
     res = validate_plan(new, db)
     names = data["emps"]
     res["changes"] = {
-        "removed": [f"{names[a['emp']]['name']} da {a['shift']}" for a in dropped],
-        "added": [f"{names[e]['name']} su {s}" for e, s in added],
+        "removed": [f"{names[a['emp']]['name']} removed from {a['shift']}" for a in dropped],
+        "added": [f"{names[e]['name']} added to {s}" for e, s in added],
     }
     return res
 
@@ -360,7 +360,7 @@ def explain_assignment(employee: str, shift: str, plan: str, db=DEFAULT_DB) -> d
             MATCH (p:Pharmacy)-[:HAS_SHIFT]->(s:Shift {id: $s}), (p)-[:IN]->(pc:City)-[:IN]->(pr:Region)
             OPTIONAL MATCH (home)-[n:NEAR]-(p)
             OPTIONAL MATCH (e)-[a:ASSIGNED {plan: $plan}]->(s)
-            RETURN e.name AS employee, r.name AS role, h.albo AS albo, h.albo_n AS albo_n,
+            RETURN e.name AS employee, r.name AS role, h.registered AS registered, h.license_no AS license_no,
                    home.name AS home, hc.name AS home_city, hr.name AS home_region,
                    p.name AS pharmacy, pc.name AS city, pr.name AS region, s.date AS date, s.slot AS slot,
                    n.km AS km, n.minutes AS minutes, a.source AS assigned_by, a.locked AS locked""",
