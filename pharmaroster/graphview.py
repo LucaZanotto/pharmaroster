@@ -15,6 +15,20 @@ CAPTIONS = {"Shift": "id", "Issue": "rule", "Rule": "code", "Day": "date", "Abse
             "Strike": "id", "PlanVersion": "id", "Role": "name"}
 
 VIEWS = {
+    "overview": {
+        "title": "Everything except shifts",
+        "help": "The whole chain in one picture: regions, cities, pharmacies and NEAR links, every employee with "
+                "their home store and role, absences, the strike, the rules and the open problems of this plan. "
+                "Shifts are left out (there are 618); open a person or a problem to see them.",
+        "cypher": """
+MATCH p = (:Pharmacy)-[:IN]->(:City)-[:IN]->(:Region) RETURN p
+UNION ALL MATCH p = (:Pharmacy)-[:NEAR]->(:Pharmacy) RETURN p
+UNION ALL MATCH p = (:Role)<-[:HAS_ROLE]-(:Employee)-[:HOME_STORE]->(:Pharmacy) RETURN p
+UNION ALL MATCH p = (:Employee)-[:HAS_ABSENCE|CANNOT_WORK_WITH]->() RETURN p
+UNION ALL MATCH p = (:Employee)-[:JOINS]->(:Strike)-[:AFFECTS]->() RETURN p
+UNION ALL MATCH p = (:PlanVersion {id: $plan})-[:HAS_ISSUE]->(:Issue)-[:VIOLATES]->(:Rule) RETURN p
+UNION ALL MATCH p = (:PlanVersion {id: $plan})-[:HAS_ISSUE]->(:Issue)-[:ABOUT]->(x) WHERE x:Employee OR x:Pharmacy RETURN p""",
+    },
     "chain": {
         "title": "Chain map",
         "help": "Regions, cities and pharmacies. NEAR links connect stores within 25 km in the same region: "

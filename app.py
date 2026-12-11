@@ -60,7 +60,7 @@ if not DEFAULT_DB.exists():
 
 st.session_state.setdefault("page", "Home")
 st.session_state.setdefault("chat", [])
-st.session_state.setdefault("graph_mode", "chain")
+st.session_state.setdefault("graph_mode", "overview")
 
 
 def q(cypher, params=None):
@@ -403,9 +403,10 @@ def page_graph():
     st.title("🕸️ Graph explorer")
     st.caption("This is the Relate graph the assistant reasons on. Pick a view, then drag nodes, scroll to zoom and "
                "click any node or link to see its properties. The search button inside the graph finds a node.")
-    modes = {"chain": "Chain map", "pharmacy": "A pharmacy", "employee": "A person",
-             "issue": "A problem", "cypher": "Your own Cypher"}
-    mode = st.segmented_control("View", list(modes), format_func=modes.get, key="graph_mode") or "chain"
+    modes = {"overview": "Whole graph", "chain": "Stores and distances", "pharmacy": "One pharmacy",
+             "employee": "One person", "issue": "One problem", "cypher": "Your own Cypher"}
+    mode = st.segmented_control("Choose what to look at", list(modes), format_func=modes.get,
+                                key="graph_mode") or "overview"
     params, cypher = {"plan": plan}, None
 
     if mode == "pharmacy":
